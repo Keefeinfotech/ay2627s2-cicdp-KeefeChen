@@ -412,7 +412,7 @@ export const requestPasswordReset = async (input: {
   user.passwordResetExpiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
   await saveUser(user);
 
-  const resetUrl = `${getAppBaseUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  const resetUrl = `${getAppBaseUrl()}/#/reset-password?token=${encodeURIComponent(rawToken)}`;
   // Best-effort delivery: never fails the request, so an outsider cannot
   // probe SMTP availability or learn whether the email address exists.
   await deliverResetLink(email, resetUrl);
