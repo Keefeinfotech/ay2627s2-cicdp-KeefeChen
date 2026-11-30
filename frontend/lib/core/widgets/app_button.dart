@@ -132,22 +132,18 @@ class AppButton extends StatelessWidget {
         else if (icon != null)
           Icon(icon, size: AppSizes.iconMd),
         if (isLoading || icon != null) const SizedBox(width: AppSpacing.sm),
-        if (expand)
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-            ),
-          )
-        else
-          Text(
+        // The label must be able to shrink: a plain Text inside a
+        // mainAxisSize.min Row is laid out with unbounded width and overflows
+        // when a narrow dialog constrains the button.
+        Flexible(
+          fit: expand ? FlexFit.tight : FlexFit.loose,
+          child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
+        ),
       ],
     );
 

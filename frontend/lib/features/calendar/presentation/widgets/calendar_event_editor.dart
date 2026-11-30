@@ -395,7 +395,13 @@ class _CalendarEventEditorState extends State<CalendarEventEditor> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.xl),
-                  Row(
+                  // Wrap keeps both actions reachable on narrow sheets: they
+                  // share one line on desktop and stack on small phones.
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
                     children: <Widget>[
                       TextButton(
                         onPressed: _checking
@@ -403,7 +409,6 @@ class _CalendarEventEditorState extends State<CalendarEventEditor> {
                             : () => Navigator.of(context).pop(),
                         child: const Text('Cancel'),
                       ),
-                      const Spacer(),
                       AppButton(
                         label: 'Add event',
                         icon: Icons.event_available_outlined,
