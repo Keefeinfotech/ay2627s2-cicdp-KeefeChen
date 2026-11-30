@@ -14,7 +14,9 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/app_status_badge.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../authentication/models/session.dart';
+
 import 'package:frontend/features/home/data/api_task_repository.dart';
+
 import '../../../home/data/task_store.dart';
 import '../../../home/models/task.dart';
 import '../../../task_management/data/models/task_breakdown.dart';
@@ -94,7 +96,8 @@ class _AssistantPageState extends State<AssistantPage>
   void initState() {
     super.initState();
     _ownsStore = widget.store == null;
-    _store = widget.store ??
+    _store =
+        widget.store ??
         TaskStore(repository: ApiTaskRepository(), ownerId: widget.ownerId);
     if (_ownsStore && !_store.hasLoaded && !_store.isLoading) _store.load();
     // A finite entrance animation keeps the orb lively without an endless
@@ -214,7 +217,9 @@ class _AssistantPageState extends State<AssistantPage>
           if (!mounted) return;
           if (status == 'done' || status == 'notListening') {
             setState(() => _listening = false);
-            if (autoSendOnDone && _voiceChatMode && _liveTranscript.trim().isNotEmpty) {
+            if (autoSendOnDone &&
+                _voiceChatMode &&
+                _liveTranscript.trim().isNotEmpty) {
               final spoken = _liveTranscript.trim();
               setState(() {
                 _voiceChatMode = false;
@@ -448,8 +453,9 @@ class _AssistantPageState extends State<AssistantPage>
       );
       if (!mounted) return;
       setState(() {
-        entry.status =
-            result.executed ? _PendingStatus.done : _PendingStatus.failed;
+        entry.status = result.executed
+            ? _PendingStatus.done
+            : _PendingStatus.failed;
       });
       await _applyActResult(result, session);
     } on ApiException catch (err) {
@@ -633,8 +639,10 @@ class _AssistantPageState extends State<AssistantPage>
     if (exact.length == 1) return exact.single;
 
     if (candidates.length > 1) {
-      final preview =
-          candidates.take(3).map((task) => '"${task.title}"').join(', ');
+      final preview = candidates
+          .take(3)
+          .map((task) => '"${task.title}"')
+          .join(', ');
       _addAssistantMessage(
         'I found several matching tasks: $preview. '
         'Please use the exact task title so I do not $action the wrong one.',
@@ -817,8 +825,9 @@ class _AssistantPageState extends State<AssistantPage>
   }
 
   Future<void> _breakDownProject() async {
-    final candidates =
-        _store.tasks.where((task) => !task.isCompleted).toList(growable: false);
+    final candidates = _store.tasks
+        .where((task) => !task.isCompleted)
+        .toList(growable: false);
     if (candidates.isEmpty) {
       _addAssistantMessage(
         'There are no open tasks to break down yet. Add a task first, then ask '
@@ -886,14 +895,15 @@ class _AssistantPageState extends State<AssistantPage>
   }
 
   String _focusAdvice() {
-    final pending =
-        _store.tasks.where((task) => !task.isCompleted).toList(growable: false);
+    final pending = _store.tasks
+        .where((task) => !task.isCompleted)
+        .toList(growable: false);
     if (pending.isEmpty) {
       return _store.tasks.isEmpty
           ? 'You have no tasks yet. Create your first task and I will help you '
-              'decide what to work on next.'
+                'decide what to work on next.'
           : 'Everything on your list is complete. Take a moment to review the '
-              'week in Reports, or add the next piece of work.';
+                'week in Reports, or add the next piece of work.';
     }
 
     final sorted = List<Task>.of(pending);
@@ -914,8 +924,8 @@ class _AssistantPageState extends State<AssistantPage>
       final due = task.dueDate == null
           ? 'no due date'
           : task.isOverdue
-              ? 'overdue since ${formatDateOnly(task.dueDate!)}'
-              : 'due ${formatTaskDate(task.dueDate!)}';
+          ? 'overdue since ${formatDateOnly(task.dueDate!)}'
+          : 'due ${formatTaskDate(task.dueDate!)}';
       buffer.write(
         '\n${index + 1}. ${task.title} · ${task.priority.label} priority, $due',
       );
@@ -940,9 +950,10 @@ class _AssistantPageState extends State<AssistantPage>
     final String overdue = _store.overdueCount == 0
         ? 'nothing is overdue'
         : '${_store.overdueCount} '
-            '${_store.overdueCount == 1 ? 'task is' : 'tasks are'} overdue';
-    final String dueToday =
-        _store.dueTodayCount == 0 ? '' : '\nDue today: ${_store.dueTodayCount}.';
+              '${_store.overdueCount == 1 ? 'task is' : 'tasks are'} overdue';
+    final String dueToday = _store.dueTodayCount == 0
+        ? ''
+        : '\nDue today: ${_store.dueTodayCount}.';
     final String week = _store.completedThisWeek == 0
         ? ''
         : '\nCompleted this week: ${_store.completedThisWeek}.';
@@ -953,8 +964,9 @@ class _AssistantPageState extends State<AssistantPage>
   }
 
   String _weekPlan() {
-    final pending =
-        _store.tasks.where((task) => !task.isCompleted).toList(growable: false);
+    final pending = _store.tasks
+        .where((task) => !task.isCompleted)
+        .toList(growable: false);
     if (pending.isEmpty) {
       return 'No open tasks to schedule. Add work first and I will help you '
           'spread it across the week.';
@@ -963,10 +975,12 @@ class _AssistantPageState extends State<AssistantPage>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final horizon = today.add(const Duration(days: 7));
-    final scheduled = pending.where((task) {
-      final due = task.dueDate;
-      return due != null && !due.isBefore(today) && due.isBefore(horizon);
-    }).toList(growable: false);
+    final scheduled = pending
+        .where((task) {
+          final due = task.dueDate;
+          return due != null && !due.isBefore(today) && due.isBefore(horizon);
+        })
+        .toList(growable: false);
     if (scheduled.isEmpty) {
       return 'Nothing is due in the next seven days. Use the time to get ahead '
           'on the highest priority task: ${_focusAdvice()}';
@@ -1043,8 +1057,8 @@ class _AssistantPageState extends State<AssistantPage>
                   child: _voiceChatMode
                       ? _buildVoiceChatView(context, isDark: isDark)
                       : _entries.isEmpty
-                          ? _emptyConversation(context, isDark: isDark)
-                          : _buildMessageList(context, isDark: isDark),
+                      ? _emptyConversation(context, isDark: isDark)
+                      : _buildMessageList(context, isDark: isDark),
                 ),
                 if (!_voiceChatMode) ...<Widget>[
                   if (!_hasMessages) _buildQuickPromptStrip(isDark: isDark),
@@ -1063,8 +1077,9 @@ class _AssistantPageState extends State<AssistantPage>
   Widget _buildMinimalTopBar(BuildContext context, {required bool isDark}) {
     final bool canPop = Navigator.of(context).canPop();
     final Color pillBg = isDark ? _surfaceDark : _surfaceLight;
-    final Color borderColor =
-        isDark ? const Color(0xFF222938) : Colors.black.withValues(alpha: 0.06);
+    final Color borderColor = isDark
+        ? const Color(0xFF222938)
+        : Colors.black.withValues(alpha: 0.06);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
@@ -1073,7 +1088,9 @@ class _AssistantPageState extends State<AssistantPage>
           _CircleIconButton(
             icon: _voiceChatMode
                 ? Icons.arrow_back_rounded
-                : (canPop ? Icons.arrow_back_rounded : Icons.auto_awesome_rounded),
+                : (canPop
+                      ? Icons.arrow_back_rounded
+                      : Icons.auto_awesome_rounded),
             tooltip: _voiceChatMode ? 'Exit Voice Chat' : 'Back',
             isDark: isDark,
             onTap: () {
@@ -1284,7 +1301,7 @@ class _AssistantPageState extends State<AssistantPage>
             _liveTranscript.isNotEmpty
                 ? _liveTranscript
                 : 'Talk naturally. Get instant explanations, personalized '
-                    'learning, and step-by-step task planning powered by AI.',
+                      'learning, and step-by-step task planning powered by AI.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14.5,
@@ -1292,8 +1309,8 @@ class _AssistantPageState extends State<AssistantPage>
               color: _liveTranscript.isNotEmpty
                   ? (isDark ? Colors.white : const Color(0xFF1E291F))
                   : (isDark
-                      ? const Color(0xFF9CA3AF)
-                      : const Color(0xFF64748B)),
+                        ? const Color(0xFF9CA3AF)
+                        : const Color(0xFF64748B)),
               fontWeight: _liveTranscript.isNotEmpty
                   ? FontWeight.w500
                   : FontWeight.w400,
@@ -1314,7 +1331,8 @@ class _AssistantPageState extends State<AssistantPage>
                     final double envelope =
                         1.0 - ((index - 14).abs() / 15.0).clamp(0.0, 1.0);
                     final double barHeight = _listening
-                        ? 6.0 + (26.0 * envelope * (0.5 + 0.5 * math.sin(phase)))
+                        ? 6.0 +
+                              (26.0 * envelope * (0.5 + 0.5 * math.sin(phase)))
                         : 6.0 + (10.0 * envelope);
                     return Container(
                       width: 3,
@@ -1462,8 +1480,9 @@ class _AssistantPageState extends State<AssistantPage>
   /// Floating two-row composer card matching Screen 1 & Screen 3
   Widget _buildFloatingComposer(BuildContext context, {required bool isDark}) {
     final Color cardBg = isDark ? _surfaceDark : _surfaceLight;
-    final Color borderColor =
-        isDark ? const Color(0xFF222938) : Colors.black.withValues(alpha: 0.06);
+    final Color borderColor = isDark
+        ? const Color(0xFF222938)
+        : Colors.black.withValues(alpha: 0.06);
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 14),
@@ -1488,7 +1507,9 @@ class _AssistantPageState extends State<AssistantPage>
               Icon(
                 Icons.auto_awesome_outlined,
                 size: 16,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                color: isDark
+                    ? const Color(0xFF9CA3AF)
+                    : const Color(0xFF6B7280),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1946,8 +1967,8 @@ class _ActionCard extends StatelessWidget {
     final Color accent = action.kind == _ActionKind.delete
         ? scheme.error
         : done
-            ? AppColors.successGreen
-            : const Color(0xFF4CAF50);
+        ? AppColors.successGreen
+        : const Color(0xFF4CAF50);
 
     return Padding(
       padding: const EdgeInsets.only(left: 36, bottom: AppSpacing.lg),
@@ -2005,20 +2026,20 @@ class _ActionCard extends StatelessWidget {
                   label: cancelled
                       ? 'Cancelled'
                       : done
-                          ? 'Applied'
-                          : working
-                              ? 'Saving'
-                              : 'Review',
+                      ? 'Applied'
+                      : working
+                      ? 'Saving'
+                      : 'Review',
                   color: cancelled
                       ? scheme.onSurfaceVariant
                       : done
-                          ? AppColors.successGreen
-                          : accent,
+                      ? AppColors.successGreen
+                      : accent,
                   icon: cancelled
                       ? Icons.close_rounded
                       : done
-                          ? Icons.check_rounded
-                          : Icons.pending_outlined,
+                      ? Icons.check_rounded
+                      : Icons.pending_outlined,
                 ),
               ],
             ),
@@ -2125,22 +2146,22 @@ class _ActionCard extends StatelessWidget {
   }
 
   IconData _kindIcon(_ActionKind kind) => switch (kind) {
-        _ActionKind.create => Icons.add_task_rounded,
-        _ActionKind.update => Icons.edit_outlined,
-        _ActionKind.delete => Icons.delete_outline_rounded,
-      };
+    _ActionKind.create => Icons.add_task_rounded,
+    _ActionKind.update => Icons.edit_outlined,
+    _ActionKind.delete => Icons.delete_outline_rounded,
+  };
 
   String _kindLabel(_ActionKind kind) => switch (kind) {
-        _ActionKind.create => 'Create task',
-        _ActionKind.update => 'Update task',
-        _ActionKind.delete => 'Delete task',
-      };
+    _ActionKind.create => 'Create task',
+    _ActionKind.update => 'Update task',
+    _ActionKind.delete => 'Delete task',
+  };
 
   String _kindCaption(_ActionKind kind) => switch (kind) {
-        _ActionKind.create => 'AI-assisted · Review before adding',
-        _ActionKind.update => 'AI-assisted · Review before saving',
-        _ActionKind.delete => 'AI-assisted · Review before removing',
-      };
+    _ActionKind.create => 'AI-assisted · Review before adding',
+    _ActionKind.update => 'AI-assisted · Review before saving',
+    _ActionKind.delete => 'AI-assisted · Review before removing',
+  };
 }
 
 class _ExecutedActionCard extends StatelessWidget {
@@ -2288,17 +2309,17 @@ class _PendingConfirmationCard extends StatelessWidget {
                   label: cancelled
                       ? 'Cancelled'
                       : done
-                          ? 'Applied'
-                          : failed
-                              ? 'Failed'
-                              : working
-                                  ? 'Working'
-                                  : 'Review',
+                      ? 'Applied'
+                      : failed
+                      ? 'Failed'
+                      : working
+                      ? 'Working'
+                      : 'Review',
                   color: cancelled || failed
                       ? scheme.onSurfaceVariant
                       : done
-                          ? AppColors.successGreen
-                          : scheme.error,
+                      ? AppColors.successGreen
+                      : scheme.error,
                 ),
               ],
             ),
@@ -2352,8 +2373,8 @@ class _PendingConfirmationCard extends StatelessWidget {
                 cancelled
                     ? 'Cancelled. Nothing was changed.'
                     : done
-                        ? 'This change has been applied.'
-                        : 'The action could not be completed.',
+                    ? 'This change has been applied.'
+                    : 'The action could not be completed.',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: cancelled || failed
                       ? scheme.onSurfaceVariant
@@ -2493,7 +2514,9 @@ class _EditTaskDialogState extends State<_EditTaskDialog> {
       ),
       title: Text(
         'Edit task draft',
-        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        style: theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
       ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -2563,10 +2586,7 @@ class _EditTaskDialogState extends State<_EditTaskDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _save,
-          child: const Text('Save draft'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Save draft')),
       ],
     );
   }
