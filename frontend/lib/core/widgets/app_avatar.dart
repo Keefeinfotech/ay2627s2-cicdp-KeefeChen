@@ -159,8 +159,9 @@ class BrandMark extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * 0.28),
           boxShadow: [
             BoxShadow(
-              color: (onDark ? Colors.white : AppColors.trustBlue)
-                  .withValues(alpha: 0.30),
+              color: (onDark ? Colors.white : AppColors.trustBlue).withValues(
+                alpha: 0.30,
+              ),
               blurRadius: size * 0.4,
               offset: Offset(0, size * 0.12),
             ),
