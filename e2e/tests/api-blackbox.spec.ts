@@ -1,15 +1,45 @@
 /**
  * File Name: api-blackbox.spec.ts
  * Description: Black-box API contract checks through the public HTTP
- * surface. The suite has no knowledge of internals — it asserts on status
+ * surface. The suite has no knowledge of internals - it asserts on status
  * codes, response bodies and headers only. Mirrors the contract enforced by
  * the backend suite, but against the real deployed stack (not mocks).
+ *
+ * Target via E2E_API_URL (default http://localhost:3000). The global precheck
+ * (global-setup.ts) detects whether the target enforces the Turnstile CAPTCHA
+ * gate and writes the result to .e2e-state.json, so the same suite passes
+ * unchanged against both the local compose stack and production. Set
+ * E2E_CAPTCHA_ENABLED=true/false to override detection manually.
+ *
+ * Production may also accept a valid test token via E2E_CAPTCHA_TOKEN to
+ * exercise downstream auth validation contracts.
  */
 
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:3000";
 
+// Resolution order: E2E_CAPTCHA_ENABLED env var (explicit override) >
+// detection by the global precheck (writes .e2e-state.json) > false.
+const STATE_PATH = path.resolve(process.cwd(), ".e2e-state.json");
+
+function resolveCaptchaEnabled(): boolean {
+  const fromEnv = process.env.E2E_CAPTCHA_ENABLED;
+  if (fromEnv === "true") return true;
+  if (fromEnv === "false") return false;
+  try {
+    const state = JSON.parse(readFileSync(STATE_PATH, "utf8")) as {
+      captchaEnabled?: boolean;
+    };
+    return state.captchaEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
+const CAPTCHA_ENABLED = resolveCaptchaEnabled();
 // Production enables Cloudflare Turnstile, so tokenless auth requests are
 // rejected with CAPTCHA_REQUIRED before validation/auth logic runs. Supply a
 // valid test token to exercise the downstream contract against production.
@@ -51,27 +81,32 @@ test.describe("API black-box contract", () => {
     expect(body.code).toBe("UNAUTHORIZED");
   });
 
-  test("signup rejects malformed payloads with a validation error", async ({
-    request,
-  }) => {
+  test("signup rejects malformed payloads", async ({ request }) => {
     const response = await request.post(`${API_URL}/api/auth/signup`, {
       data: { email: "not-an-email", password: "short" },
       headers: captchaHeaders,
     });
-    expect(response.status()).toBe(400);
     const body: ErrorBody = await response.json();
+
     if (body.code === "CAPTCHA_REQUIRED" && !CAPTCHA_TOKEN) {
       // CAPTCHA is on (production): the gate contract is verified here; the
       // validation contract is covered by local runs or with a test token.
+      expect(response.status()).toBe(400);
       expect(body.error).toMatch(/captcha/i);
       return;
     }
+
+    if (CAPTCHA_ENABLED && !CAPTCHA_TOKEN) {
+      expect(response.status()).toBe(400);
+      expect(body.code).toBe("CAPTCHA_REQUIRED");
+      return;
+    }
+
+    expect(response.status()).toBe(400);
     expect(body.code).toBe("VALIDATION_ERROR");
   });
 
-  test("login does not enumerate accounts (same message for unknown user)", async ({
-    request,
-  }) => {
+  test("login does not enumerate accounts", async ({ request }) => {
     const response = await request.post(`${API_URL}/api/auth/login`, {
       data: {
         email: "definitely-not-registered@example.com",
@@ -80,6 +115,7 @@ test.describe("API black-box contract", () => {
       headers: captchaHeaders,
     });
     const body: ErrorBody = await response.json();
+
     if (body.code === "CAPTCHA_REQUIRED" && !CAPTCHA_TOKEN) {
       // Same reasoning as the signup test: verify the CAPTCHA gate instead
       // of the (unreachable) auth branch when no token is configured.
@@ -87,7 +123,16 @@ test.describe("API black-box contract", () => {
       expect(JSON.stringify(body)).not.toMatch(/no account|user not found/i);
       return;
     }
+
+    if (CAPTCHA_ENABLED && !CAPTCHA_TOKEN) {
+      expect(response.status()).toBe(400);
+      expect(body.code).toBe("CAPTCHA_REQUIRED");
+      expect(JSON.stringify(body)).not.toMatch(/no account|user not found/i);
+      return;
+    }
+
     expect(response.status()).toBe(401);
+    expect(body.code).toBe("UNAUTHORIZED");
     expect(JSON.stringify(body)).not.toMatch(/no account|user not found/i);
   });
 

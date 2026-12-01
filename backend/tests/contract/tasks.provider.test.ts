@@ -17,7 +17,7 @@
  *   controller, service, repository, session handling) is the real code.
  */
 
-import { afterAll, beforeAll, describe, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Server } from "node:http";
 import path from "node:path";
 

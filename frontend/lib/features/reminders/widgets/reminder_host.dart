@@ -88,11 +88,13 @@ class ReminderSection extends StatelessWidget {
     super.key,
     required this.store,
     this.onOpenTask,
+    this.onViewAll,
     this.maxItems = 3,
   });
 
   final TaskStore store;
   final ValueChanged<Task>? onOpenTask;
+  final VoidCallback? onViewAll;
   final int maxItems;
 
   @override
