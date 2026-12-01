@@ -581,17 +581,26 @@ class _GroupsPageState extends State<GroupsPage> {
                 onPressed: busy ? null : () => _showMembers(group),
                 icon: const Icon(Icons.people_alt_outlined, size: 18),
                 label: const Text('Members'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                ),
               ),
               TextButton.icon(
                 onPressed: busy ? null : () => _assignTask(group),
                 icon: const Icon(Icons.assignment_ind_outlined, size: 18),
                 label: const Text('Assign task'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                ),
               ),
               if (group.canManage)
                 TextButton.icon(
                   onPressed: busy ? null : () => _invite(group),
                   icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
                   label: const Text('Invite'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                  ),
                 ),
             ],
           ),

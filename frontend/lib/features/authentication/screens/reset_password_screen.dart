@@ -37,11 +37,35 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
   late final AuthService _auth = widget.auth ?? AuthService();
-  late final String? _token = widget.token?.trim().isNotEmpty == true
-      ? widget.token
-      : null;
+  late final String? _token = _resolveToken(widget.token);
   bool _loading = false;
   bool _updated = false;
+
+  static String? _resolveToken(String? widgetToken) {
+    if (widgetToken != null && widgetToken.trim().isNotEmpty) {
+      return widgetToken.trim();
+    }
+    // Fallback for web deep links where the token lives in the browser URL.
+    try {
+      final base = Uri.base;
+      final fromQuery = base.queryParameters['token'];
+      if (fromQuery != null && fromQuery.trim().isNotEmpty) {
+        return fromQuery.trim();
+      }
+      // Hash-based routing: /#/reset-password?token=...
+      final fragment = base.fragment;
+      if (fragment.contains('?')) {
+        final fragUri = Uri.tryParse(fragment);
+        final fromFrag = fragUri?.queryParameters['token'];
+        if (fromFrag != null && fromFrag.trim().isNotEmpty) {
+          return fromFrag.trim();
+        }
+      }
+    } catch (_) {
+      // ignore
+    }
+    return null;
+  }
 
   @override
   void dispose() {

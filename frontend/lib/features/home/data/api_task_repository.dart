@@ -226,7 +226,9 @@ class ApiTaskRepository implements SyncAwareTaskRepository {
 
     final token = await _token();
     if (token == null || token.isEmpty) {
-      await service.clear();
+      // Keep the queued deletes. Clearing them here would make the remote
+      // tasks reappear on the next load once connectivity returns — the very
+      // opposite of offline-first. The deletes replay on the next flush.
       return;
     }
     await service.flush();
@@ -265,8 +267,14 @@ class ApiTaskRepository implements SyncAwareTaskRepository {
 
     final cached = await _cache.load(ownerId);
     final next = List<Task>.of(cached);
-    next.removeWhere((task) => task.id == conflict.taskId);
-    if (!result.deleteLocal && result.remoteTask != null) {
+    // Only drop the cached copy when the remote one replaces it or the user
+    // accepted the remote deletion. For keepLocal the cached task is already
+    // the authoritative copy (it was just pushed to the server), so it must
+    // stay; removing it made the task vanish until a later fetch restored it.
+    if (result.deleteLocal || result.remoteTask != null) {
+      next.removeWhere((task) => task.id == conflict.taskId);
+    }
+    if (result.remoteTask != null) {
       next.add(result.remoteTask!);
     }
     await _cache.save(ownerId, next);

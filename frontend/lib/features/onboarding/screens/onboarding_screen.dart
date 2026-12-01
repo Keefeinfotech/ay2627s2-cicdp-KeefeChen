@@ -1,23 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-
-import 'package:frontend/core/widgets/app_avatar.dart';
-import 'package:frontend/core/widgets/app_button.dart';
-
 import '../data/onboarding_store.dart';
 
-/// A dynamic, interactive onboarding tutorial that simulates mouse clicks and
-/// taps to show the Auxilia app in action.
-///
-/// Each page presents a realistic mock of a core screen — tasks, schedule, and
-/// AI assistant — with tappable elements that animate when interacted with.
-/// The vivid weather-inspired palette (saffron, pacific teal, moss, malachite,
-/// lichen, persimmon, blush, coco cream, darkest navy) makes the app feel
-/// alive like sitting in a cosy cafe on a rainy day.
+/// A dynamic, interactive onboarding tutorial styled in Auxilia's Trust-Blue
+/// mobile layout, keeping all interactive tappable demos (tasks, schedule,
+/// AI assistant, and group collaboration).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, this.store, this.onComplete});
 
@@ -39,10 +29,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _finishing = false;
   String? _finishError;
 
-  /// Drives the click/tap animation on interactive preview elements.
   late final AnimationController _clickController;
 
   static const int _pageCount = 4;
+
+  // Auxilia Trust-Blue Architectural Palette
+  static const Color _trustBg = Color(0xFF071324);
+  static const Color _trustSurface = Color(0xFF0C1D35);
+  static const Color _trustBluePrimary = Color(0xFF2563EB);
+  static const Color _trustBlueBright = Color(0xFF38BDF8);
 
   @override
   void initState() {
@@ -94,7 +89,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       return;
     }
     _controller.nextPage(
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
     );
   }
@@ -102,7 +97,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void _previous() {
     if (_index == 0) return;
     _controller.previousPage(
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
     );
   }
@@ -113,107 +108,196 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final bool isLast = _index == _pageCount - 1;
     final List<_OnboardingPageData> pages = <_OnboardingPageData>[
       _OnboardingPageData(
-        eyebrow: 'Organise your work',
-        title: 'Everything you need, in one place.',
+        eyebrow: 'ORGANISE YOUR WORK',
+        title: 'Organize Your Day',
         body: 'Tap a task to mark it complete — your next step stays clear.',
         preview: _TaskDemo(onTap: _triggerClick),
       ),
       _OnboardingPageData(
-        eyebrow: 'Stay ahead of deadlines',
-        title: 'Keep important dates in view.',
-        body: 'Tap a day to see its schedule and track your progress.',
+        eyebrow: 'STAY AHEAD OF DEADLINES',
+        title: 'Keep Dates in View',
+        body: 'Tap a day to inspect its schedule and track your progress.',
         preview: _ScheduleDemo(onTap: _triggerClick),
       ),
       _OnboardingPageData(
-        eyebrow: 'Your personal assistant',
-        title: 'Turn ideas into clear next steps.',
-        body: 'Tap the assistant to plan your week.',
+        eyebrow: 'PERSONAL ASSISTANT',
+        title: 'Plan With Clarity',
+        body: 'Tap the assistant to turn deadlines into clear next steps.',
         preview: _AssistantDemo(onTap: _triggerClick),
       ),
       const _OnboardingPageData(
-        eyebrow: 'Collaborate with others',
-        title: 'Stay in sync with the people who matter.',
-        body:
-            'Create groups, share tasks and track progress together so '
-            'nothing falls through the cracks.',
+        eyebrow: 'COLLABORATE TOGETHER',
+        title: 'Stay in Sync',
+        body: 'Create groups, share tasks and track progress together so nothing falls through.',
         preview: _CollaborationPreview(),
       ),
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.cocoCream,
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.xs,
-              ),
-              child: Row(
-                children: <Widget>[
-                  const BrandMark(size: 32),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          AppConstants.appName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
+      backgroundColor: _trustBg,
+      body: Stack(
+        children: <Widget>[
+          // Subtle Trust-Blue architectural backdrop glow & hairlines
+          Positioned.fill(
+            child: CustomPaint(painter: _MobileTrustGridPainter()),
+          ),
+
+          SafeArea(
+            child: Center(
+              // Mobile-first phone width constraint
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  children: <Widget>[
+                    // 1. Minimalist Top Row: Circular Back button (pages 2-4) + Skip
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                      ),
+                      child: SizedBox(
+                        height: 44,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            if (_index > 0)
+                              InkWell(
+                                onTap: _finishing ? null : _previous,
+                                borderRadius: BorderRadius.circular(999),
+                                child: Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _trustSurface,
+                                    border: Border.all(
+                                      color: _trustBlueBright.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    color: Colors.white70,
+                                    size: 22,
+                                  ),
+                                ),
+                              )
+                            else
+                              const SizedBox(width: 38),
+                            TextButton(
+                              onPressed: _finishing ? null : _finish,
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white60,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              child: const Text(
+                                'Skip',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          AppConstants.tagline,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: _finishing ? null : _finish,
-                    child: const Text('Skip'),
-                  ),
-                ],
+
+                    // 2. Centered Interactive Preview + Dots + Centered Title/Subtitle
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _controller,
+                        itemCount: pages.length,
+                        onPageChanged: (index) =>
+                            setState(() => _index = index),
+                        itemBuilder: (context, index) {
+                          return _OnboardingPage(
+                            data: pages[index],
+                            pageCount: _pageCount,
+                            currentIndex: _index,
+                          );
+                        },
+                      ),
+                    ),
+
+                    // 3. Bottom Full-Width Pill Primary CTA ("Next" / "Get Started")
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.xl,
+                        AppSpacing.xs,
+                        AppSpacing.xl,
+                        AppSpacing.lg,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (_finishError != null) ...<Widget>[
+                            Semantics(
+                              liveRegion: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.sm,
+                                ),
+                                child: Text(
+                                  _finishError!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFFF87171),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          SizedBox(
+                            width: double.infinity,
+                            height: 54,
+                            child: ElevatedButton(
+                              onPressed: _finishing ? null : _next,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _trustBluePrimary,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: _trustBluePrimary
+                                    .withValues(alpha: 0.5),
+                                elevation: 0,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: _finishing
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      isLast ? 'Get Started' : 'Next',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            Expanded(
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: pages.length,
-                onPageChanged: (index) => setState(() => _index = index),
-                itemBuilder: (context, index) {
-                  return _OnboardingPage(data: pages[index]);
-                },
-              ),
-            ),
-            _OnboardingControls(
-              pageCount: _pageCount,
-              currentIndex: _index,
-              isLast: isLast,
-              finishing: _finishing,
-              errorMessage: _finishError,
-              onPrevious: _index == 0 ? null : _previous,
-              onNext: _next,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -234,168 +318,139 @@ class _OnboardingPageData {
 }
 
 class _OnboardingPage extends StatelessWidget {
-  const _OnboardingPage({required this.data});
-
-  final _OnboardingPageData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.md,
-        AppSpacing.xl,
-        AppSpacing.xl,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            data.eyebrow.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.pacific,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            data.title,
-            style: theme.textTheme.headlineLarge?.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            data.body,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          data.preview,
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ),
-    );
-  }
-}
-
-class _OnboardingControls extends StatelessWidget {
-  const _OnboardingControls({
+  const _OnboardingPage({
+    required this.data,
     required this.pageCount,
     required this.currentIndex,
-    required this.isLast,
-    required this.finishing,
-    required this.errorMessage,
-    required this.onPrevious,
-    required this.onNext,
   });
 
+  final _OnboardingPageData data;
   final int pageCount;
   final int currentIndex;
-  final bool isLast;
-  final bool finishing;
-  final String? errorMessage;
-  final VoidCallback? onPrevious;
-  final VoidCallback onNext;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.sm,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            // Top Focal Interactive Preview Card
+            data.preview,
+            const SizedBox(height: 24),
 
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.md,
-        AppSpacing.xl,
-        AppSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (errorMessage != null) ...<Widget>[
+            // 4-Dot Page Indicator right under the focal preview (matches reference)
             Semantics(
+              label: 'Tutorial step ${currentIndex + 1} of $pageCount',
               liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Text(
-                  errorMessage!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                  ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  for (var index = 0; index < pageCount; index++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      width: index == currentIndex ? 22 : 6,
+                      height: 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 3.5),
+                      decoration: BoxDecoration(
+                        color: index == currentIndex
+                            ? const Color(0xFF38BDF8)
+                            : Colors.white24,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+
+            // Eyebrow pill
+            Text(
+              data.eyebrow,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF38BDF8),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.3,
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Centered Headline (matches reference phone layout)
+            Text(
+              data.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 25,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Centered Supporting Body Copy
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                data.body,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  fontSize: 14,
+                  height: 1.48,
                 ),
               ),
             ),
           ],
-          Semantics(
-            label: 'Tutorial step ${currentIndex + 1} of $pageCount',
-            liveRegion: true,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                for (var index = 0; index < pageCount; index++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
-                    width: index == currentIndex ? 20 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: index == currentIndex
-                          ? AppColors.saffron
-                          : scheme.outline,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              if (onPrevious != null) ...[
-                Expanded(
-                  child: AppButton(
-                    label: 'Back',
-                    onPressed: finishing ? null : onPrevious,
-                    variant: AppButtonVariant.outline,
-                    size: AppButtonSize.large,
-                    expand: true,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              Expanded(
-                flex: onPrevious == null ? 1 : 2,
-                child: AppButton(
-                  label: isLast ? 'Get Started' : 'Next',
-                  onPressed: finishing ? null : onNext,
-                  size: AppButtonSize.large,
-                  expand: true,
-                  isLoading: finishing,
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// A tappable element that shows a click animation (scale down then back up)
-/// with a ripple, simulating a mouse click or tap.
+/// Subtle Trust-Blue architectural hairlines & ambient glow for mobile.
+class _MobileTrustGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.08)
+      ..strokeWidth = 1.0;
+
+    canvas.drawLine(
+      Offset(size.width * 0.1, 0),
+      Offset(size.width * 0.1, size.height),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.9, 0),
+      Offset(size.width * 0.9, size.height),
+      linePaint,
+    );
+
+    final glowCenter = Offset(size.width * 0.5, size.height * 0.34);
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          const Color(0xFF2563EB).withValues(alpha: 0.22),
+          const Color(0xFF071324).withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromCircle(center: glowCenter, radius: 220));
+
+    canvas.drawCircle(glowCenter, 220, glowPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// A tappable element that shows a click animation (scale down then back up).
 class _Clickable extends StatefulWidget {
   const _Clickable({
     required this.child,
@@ -423,7 +478,7 @@ class _ClickableState extends State<_Clickable>
       duration: const Duration(milliseconds: 150),
       vsync: this,
     );
-    _scale = Tween<double>(begin: 1.0, end: 0.94).animate(
+    _scale = Tween<double>(begin: 1.0, end: 0.95).animate(
       CurvedAnimation(parent: _scaleController, curve: Curves.easeInOut),
     );
   }
@@ -448,17 +503,13 @@ class _ClickableState extends State<_Clickable>
   }
 }
 
-/// Weather-inspired accent colours used across the interactive demos.
+/// Trust-Blue & Weather accent colours for the interactive demos.
 class _DemoWeather {
-  static const Color pacific = AppColors.pacific; // teal — ocean
-  static const Color moss = AppColors.moss; // earthy green — forest
-  static const Color malachite =
-      AppColors.malachite; // vivid green — new growth
-  static const Color persimmon =
-      AppColors.persimmon; // warm orange-red — sunset
-  static const Color saffron = AppColors.saffron; // golden yellow — sunlight
-  static const Color lichen = AppColors.lichen; // soft pale green — mist
-  static const Color darkestNavy = AppColors.darkestNavy; // deep night
+  static const Color pacific = Color(0xFF38BDF8); // bright trust sky blue
+  static const Color moss = Color(0xFF34D399); // emerald teal
+  static const Color malachite = AppColors.malachite;
+  static const Color persimmon = AppColors.persimmon;
+  static const Color saffron = AppColors.saffron;
 }
 
 /// ---------------------------------------------------------------------------
@@ -484,8 +535,6 @@ class _TaskDemoState extends State<_TaskDemo> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return _PreviewShell(
       label: 'This week',
       meta: '3 tasks',
@@ -498,7 +547,7 @@ class _TaskDemoState extends State<_TaskDemo> {
             checked: _tappedTask == 0,
             onTap: () => _onTaskTapped(0),
           ),
-          Divider(height: 20, color: scheme.outlineVariant),
+          const SizedBox(height: 10),
           _DemoTaskRow(
             title: 'Read chapter 4',
             meta: 'Tomorrow',
@@ -506,7 +555,7 @@ class _TaskDemoState extends State<_TaskDemo> {
             checked: _tappedTask == 1,
             onTap: () => _onTaskTapped(1),
           ),
-          Divider(height: 20, color: scheme.outlineVariant),
+          const SizedBox(height: 10),
           _DemoTaskRow(
             title: 'Submit lab report',
             meta: 'Completed',
@@ -537,25 +586,25 @@ class _DemoTaskRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = scheme.onSurfaceVariant;
-
     return _Clickable(
       accentColor: accent,
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: AppSpacing.md,
+          vertical: 10,
         ),
         decoration: BoxDecoration(
-          color: checked ? accent.withValues(alpha: 0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          color: checked
+              ? accent.withValues(alpha: 0.14)
+              : const Color(0xFF071324).withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-            color: checked ? accent : scheme.outlineVariant,
-            width: 1.5,
+            color: checked
+                ? accent
+                : const Color(0xFF38BDF8).withValues(alpha: 0.16),
+            width: 1.2,
           ),
         ),
         child: Row(
@@ -566,7 +615,7 @@ class _DemoTaskRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: checked ? accent : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.xs),
-                border: Border.all(color: checked ? accent : scheme.outline),
+                border: Border.all(color: checked ? accent : Colors.white38),
               ),
               child: checked
                   ? const Icon(
@@ -585,25 +634,26 @@ class _DemoTaskRow extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: checked
-                          ? scheme.onSurfaceVariant
-                          : scheme.onSurface,
+                    style: TextStyle(
+                      color: checked ? Colors.white54 : Colors.white,
+                      fontSize: 13,
                       decoration: checked ? TextDecoration.lineThrough : null,
+                      decorationColor: Colors.white54,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     meta,
-                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Container(
-              width: 6,
-              height: 6,
+              width: 7,
+              height: 7,
               decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
             ),
           ],
@@ -627,7 +677,7 @@ class _ScheduleDemo extends StatefulWidget {
 }
 
 class _ScheduleDemoState extends State<_ScheduleDemo> {
-  int _selectedDay = 2; // Wednesday selected by default
+  int _selectedDay = 2;
 
   final List<String> _days = <String>['M', 'T', 'W', 'T', 'F'];
   final List<int> _dates = <int>[12, 13, 14, 15, 16];
@@ -639,10 +689,6 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = scheme.onSurfaceVariant;
-
     return _PreviewShell(
       label: 'Today',
       meta: 'Week 8',
@@ -657,7 +703,9 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
                     day: _days[index],
                     date: _dates[index],
                     isSelected: _selectedDay == index,
-                    color: index == _selectedDay ? _DemoWeather.moss : muted,
+                    color: index == _selectedDay
+                        ? _DemoWeather.pacific
+                        : Colors.white60,
                     onTap: () => _onDayTapped(index),
                   ),
                 ),
@@ -667,20 +715,21 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          ..._scheduleRows(context),
+          ..._scheduleRows(),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: <Widget>[
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Task progress',
-                  style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                  style: TextStyle(color: Colors.white60, fontSize: 11.5),
                 ),
               ),
               Text(
                 '${_selectedDay + 1} of 5 complete',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurface,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -692,8 +741,8 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
             child: LinearProgressIndicator(
               value: (_selectedDay + 1) / 5,
               minHeight: 5,
-              backgroundColor: _DemoWeather.lichen.withValues(alpha: 0.4),
-              color: _DemoWeather.moss,
+              backgroundColor: Colors.white12,
+              color: _DemoWeather.pacific,
             ),
           ),
         ],
@@ -701,7 +750,7 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
     );
   }
 
-  List<Widget> _scheduleRows(BuildContext context) {
+  List<Widget> _scheduleRows() {
     final rows = <Map<String, dynamic>>[
       <String, dynamic>{
         'time': '09:00',
@@ -711,7 +760,7 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
       <String, dynamic>{
         'time': '13:00',
         'title': 'Assignment work',
-        'color': _DemoWeather.malachite,
+        'color': _DemoWeather.moss,
       },
       <String, dynamic>{
         'time': '16:30',
@@ -728,7 +777,7 @@ class _ScheduleDemoState extends State<_ScheduleDemo> {
           color: rows[i]['color'] as Color,
           onTap: () => widget.onTap(),
         ),
-        if (i < rows.length - 1) const SizedBox(height: AppSpacing.sm),
+        if (i < rows.length - 1) const SizedBox(height: AppSpacing.xs),
       ],
     ];
   }
@@ -754,42 +803,39 @@ class _DemoDayChip extends StatelessWidget {
     return _Clickable(
       accentColor: color,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        child: Column(
-          children: <Widget>[
-            Text(
-              day,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: isSelected ? Colors.white : color,
+      child: Column(
+        children: <Widget>[
+          Text(
+            day,
+            style: TextStyle(
+              color: isSelected ? Colors.white : Colors.white54,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFF2563EB) : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(
+                color: isSelected ? const Color(0xFF38BDF8) : Colors.white24,
+              ),
+            ),
+            child: Text(
+              date.toString(),
+              style: TextStyle(
+                color: isSelected ? Colors.white : Colors.white70,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 4),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isSelected ? color : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(
-                  color: isSelected
-                      ? Colors.transparent
-                      : color.withValues(alpha: 0.4),
-                ),
-              ),
-              child: Text(
-                date.toString(),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: isSelected ? Colors.white : color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -810,34 +856,31 @@ class _DemoScheduleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     return _Clickable(
       accentColor: color,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
+          color: color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         child: Row(
           children: <Widget>[
             SizedBox(
-              width: 38,
+              width: 40,
               child: Text(
                 time,
-                style: theme.textTheme.labelSmall?.copyWith(
+                style: TextStyle(
                   color: color,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             Container(
               width: 3,
-              height: 26,
+              height: 22,
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -849,8 +892,9 @@ class _DemoScheduleRow extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -879,15 +923,12 @@ class _AssistantDemoState extends State<_AssistantDemo> {
   bool _assistantResponded = false;
 
   void _onAssistantTapped() {
-    setState(() => _assistantResponded = true);
+    setState(() => _assistantResponded = !_assistantResponded);
     widget.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     return _PreviewShell(
       label: 'Assistant',
       meta: 'Study help',
@@ -907,14 +948,12 @@ class _AssistantDemoState extends State<_AssistantDemo> {
                     vertical: AppSpacing.sm,
                   ),
                   decoration: BoxDecoration(
-                    color: _DemoWeather.darkestNavy,
+                    color: const Color(0xFF2563EB),
                     borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                  child: Text(
+                  child: const Text(
                     'Help me plan my week.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white,
-                    ),
+                    style: TextStyle(color: Colors.white, fontSize: 12.5),
                   ),
                 ),
               ),
@@ -923,20 +962,21 @@ class _AssistantDemoState extends State<_AssistantDemo> {
             Align(
               alignment: Alignment.centerLeft,
               child: Container(
-                constraints: const BoxConstraints(maxWidth: 220),
+                constraints: const BoxConstraints(maxWidth: 230),
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.md,
                   vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
-                  color: _DemoWeather.lichen.withValues(alpha: 0.6),
+                  color: const Color(0xFF38BDF8).withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Text(
-                  "Here's your plan: Data structures at 9, Assignment work at 1, Revision at 4:30.",
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface,
+                  border: Border.all(
+                    color: const Color(0xFF38BDF8).withValues(alpha: 0.3),
                   ),
+                ),
+                child: const Text(
+                  "Here's your plan: Data structures at 9, Assignment work at 1, Revision at 4:30.",
+                  style: TextStyle(color: Colors.white, fontSize: 12.5),
                 ),
               ),
             ),
@@ -950,13 +990,14 @@ class _AssistantDemoState extends State<_AssistantDemo> {
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _DemoWeather.pacific,
+                  color: const Color(0xFF2563EB),
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
-                child: Text(
+                child: const Text(
                   'A',
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: TextStyle(
                     color: Colors.white,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -969,16 +1010,19 @@ class _AssistantDemoState extends State<_AssistantDemo> {
                     vertical: AppSpacing.sm,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.cocoCream,
+                    color: const Color(0xFF071324).withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: scheme.outlineVariant),
+                    border: Border.all(
+                      color: const Color(0xFF38BDF8).withValues(alpha: 0.18),
+                    ),
                   ),
                   child: Text(
                     _assistantResponded
-                        ? 'Tap above to ask the assistant anything.'
+                        ? 'Tap below to reset or try another prompt.'
                         : 'Start with the two deadlines this week, then block two study sessions.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
                     ),
                   ),
                 ),
@@ -987,16 +1031,16 @@ class _AssistantDemoState extends State<_AssistantDemo> {
           ),
           const SizedBox(height: AppSpacing.md),
           _Clickable(
-            accentColor: _DemoWeather.saffron,
-            onTap: widget.onTap,
+            accentColor: _DemoWeather.pacific,
+            onTap: _onAssistantTapped,
             child: Container(
               height: 36,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               decoration: BoxDecoration(
-                color: _DemoWeather.saffron.withValues(alpha: 0.12),
+                color: const Color(0xFF38BDF8).withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 border: Border.all(
-                  color: _DemoWeather.saffron.withValues(alpha: 0.5),
+                  color: const Color(0xFF38BDF8).withValues(alpha: 0.4),
                 ),
               ),
               child: Row(
@@ -1006,8 +1050,9 @@ class _AssistantDemoState extends State<_AssistantDemo> {
                       _assistantResponded ? 'Try again' : 'Ask the assistant',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _DemoWeather.saffron,
+                      style: const TextStyle(
+                        color: Color(0xFF7DD3FC),
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1015,7 +1060,7 @@ class _AssistantDemoState extends State<_AssistantDemo> {
                   const Icon(
                     Icons.arrow_upward_rounded,
                     size: 16,
-                    color: _DemoWeather.saffron,
+                    color: Color(0xFF7DD3FC),
                   ),
                 ],
               ),
@@ -1027,7 +1072,7 @@ class _AssistantDemoState extends State<_AssistantDemo> {
   }
 }
 
-/// Shared chrome for the restrained, product-focused previews.
+/// Shared Trust-Blue glass card shell for all 4 interactive previews.
 class _PreviewShell extends StatelessWidget {
   const _PreviewShell({
     required this.label,
@@ -1041,18 +1086,31 @@ class _PreviewShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
       child: ExcludeSemantics(
         child: Container(
           padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(22),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                const Color(0xFF2563EB).withValues(alpha: 0.20),
+                const Color(0xFF0C1D35).withValues(alpha: 0.94),
+              ],
+            ),
+            border: Border.all(
+              color: const Color(0xFF38BDF8).withValues(alpha: 0.24),
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 24,
+                offset: const Offset(0, 12),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1064,8 +1122,9 @@ class _PreviewShell extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurface,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1073,8 +1132,10 @@ class _PreviewShell extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                   Text(
                     meta,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    style: const TextStyle(
+                      color: Color(0xFF7DD3FC),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -1093,8 +1154,6 @@ class _PreviewShell extends StatelessWidget {
 /// Page 4: Collaboration preview
 /// ---------------------------------------------------------------------------
 
-/// Interactive preview of shared group work. Tapping a task toggles it
-/// complete and advances the group progress bar.
 class _CollaborationPreview extends StatefulWidget {
   const _CollaborationPreview();
 
@@ -1107,10 +1166,6 @@ class _CollaborationPreviewState extends State<_CollaborationPreview> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final Color muted = scheme.onSurfaceVariant;
-
     final rows = <Map<String, dynamic>>[
       <String, dynamic>{
         'title': 'Submit assignment draft',
@@ -1120,7 +1175,7 @@ class _CollaborationPreviewState extends State<_CollaborationPreview> {
       <String, dynamic>{
         'title': 'Review project plan',
         'meta': 'Due Friday',
-        'accent': _DemoWeather.malachite,
+        'accent': _DemoWeather.moss,
       },
       <String, dynamic>{
         'title': 'Prepare presentation',
@@ -1148,22 +1203,22 @@ class _CollaborationPreviewState extends State<_CollaborationPreview> {
                 }
               }),
             ),
-            if (i < rows.length - 1)
-              Divider(height: 20, color: scheme.outlineVariant),
+            if (i < rows.length - 1) const SizedBox(height: 10),
           ],
           const SizedBox(height: AppSpacing.md),
           Row(
             children: <Widget>[
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Group progress',
-                  style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                  style: TextStyle(color: Colors.white60, fontSize: 11.5),
                 ),
               ),
               Text(
                 '${_completed.length} of ${rows.length} complete',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurface,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1175,7 +1230,7 @@ class _CollaborationPreviewState extends State<_CollaborationPreview> {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 5,
-              backgroundColor: _DemoWeather.lichen.withValues(alpha: 0.4),
+              backgroundColor: Colors.white12,
               color: _DemoWeather.pacific,
             ),
           ),

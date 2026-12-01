@@ -29,11 +29,6 @@ import '../widgets/task_card.dart';
 import '../widgets/task_editor.dart';
 import '../widgets/task_filter_bar.dart';
 
-/// The student's task dashboard.
-///
-/// The screen keeps the original offline-first [TaskStore] flow and only
-/// changes presentation. Navigation arguments, owner scoping and all task
-/// actions are unchanged.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -51,13 +46,7 @@ class HomeScreen extends StatefulWidget {
   final Session? session;
   final TaskStore? store;
   final AvatarStore? avatarStore;
-
-  /// When provided, the shell selects its Assistant tab instead of pushing the
-  /// legacy chat route.
   final VoidCallback? onOpenAssistant;
-
-  /// When provided, the shell selects its Profile tab instead of opening the
-  /// quick profile sheet.
   final VoidCallback? onOpenProfile;
 
   @override
@@ -168,8 +157,6 @@ class _HomeScreenState extends State<HomeScreen> {
         : 0;
     final wasCompleted = task.isCompleted;
 
-    // Capture state before toggle so we can detect newly unlocked achievements
-    // and level-ups after the store updates.
     final oldLevel = _store.levelProgress.level;
     final oldAchievements = _store.achievements.toSet();
 
@@ -189,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    // Task completed — detect newly unlocked achievements and level ups.
     final newLevel = Gamification.levelForXp(
       Gamification.totalXp(_store.tasks),
     );
@@ -197,12 +183,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final newUnlocked = newAchievements.difference(oldAchievements);
     final leveledUp = newLevel > oldLevel;
 
-    // Celebrate level up first (most prominent animation).
     if (leveledUp) {
       LevelUpToast.show(context, level: newLevel);
     }
 
-    // Toast each newly unlocked achievement.
     for (final achievement in newUnlocked) {
       ToastBox.success(
         context,
@@ -211,9 +195,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    // Show an actionable confirmation with an undo affordance. Celebration
-    // toasts are transient and cannot host actions, so the completion receipt
-    // stays on the snackbar.
     _showSnack(
       xpGain > 0 ? 'Task completed · +$xpGain XP' : 'Task completed.',
       type: AppSnackType.success,
@@ -313,6 +294,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openAssistant() {
+    if (widget.onOpenAssistant != null) {
+      widget.onOpenAssistant!();
+      return;
+    }
     final session = widget.session;
     if (session == null) {
       _showSnack(
@@ -333,6 +318,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showProfile() {
+    if (widget.onOpenProfile != null) {
+      widget.onOpenProfile!();
+      return;
+    }
     showProfileSheet(
       context,
       store: _store,
@@ -348,28 +337,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bool isWide = MediaQuery.sizeOf(context).width >= 1040;
+
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'home-new-task-fab',
-        onPressed: _createTask,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New task'),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSizes.maxContentWidth,
+      backgroundColor: scheme.surfaceContainerLowest,
+      floatingActionButton: isWide
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'home-new-task-fab',
+              onPressed: _createTask,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text(
+                'New task',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
-            child: _buildBody(context),
-          ),
-        ),
-      ),
+      body: SafeArea(bottom: false, child: _buildBody(context, isWide: isWide)),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, {required bool isWide}) {
     if (_store.isLoading && !_store.hasLoaded) {
       return const SingleChildScrollView(
         padding: EdgeInsets.all(AppSpacing.xl),
@@ -377,46 +365,302 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final int totalCount = _store.tasks.length;
+    final int completedCount = _store.tasks.where((t) => t.isCompleted).length;
+    final int pendingCount = totalCount - completedCount;
+    final int overdueCount = _store.tasks
+        .where(
+          (t) =>
+              !t.isCompleted &&
+              t.dueDate != null &&
+              t.dueDate!.isBefore(DateTime.now()),
+        )
+        .length;
+    final double completionRate = totalCount == 0
+        ? 0.0
+        : completedCount / totalCount;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.xxl,
+      padding: EdgeInsets.fromLTRB(
+        isWide ? 28 : AppSpacing.lg,
+        isWide ? 24 : AppSpacing.md,
+        isWide ? 28 : AppSpacing.lg,
+        96,
       ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (isWide) ...<Widget>[
+                _buildDesktopHeader(context),
+                const SizedBox(height: 20),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    // MAIN COLUMN
+                    Expanded(
+                      flex: 7,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _buildSummaryBanner(
+                            context,
+                            pendingCount: pendingCount,
+                            completionRate: completionRate,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildKpiRow(
+                            context,
+                            pendingCount: pendingCount,
+                            overdueCount: overdueCount,
+                            completedCount: completedCount,
+                            completionRate: completionRate,
+                          ),
+                          const SizedBox(height: 20),
+                          _buildTaskWorkspaceCard(context),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+
+                    // RIGHT RAIL
+                    SizedBox(
+                      width: 320,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _buildMomentumCard(
+                            context,
+                            completedCount: completedCount,
+                            totalCount: totalCount,
+                          ),
+                          if (_store.upcomingReminders.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 16),
+                            ReminderSection(
+                              store: _store,
+                              onOpenTask: _editTask,
+                              onViewAll: () => Navigator.of(context).pushNamed(
+                                AppRoutes.reminders,
+                                arguments: RemindersArgs(
+                                  store: _store,
+                                  session: widget.session,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          _buildQuickActionsCard(context),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...<Widget>[
+                DashboardHeader(
+                  store: _store,
+                  displayName: widget.displayName,
+                  avatarStore: widget.avatarStore,
+                  onAchievements: _showAchievements,
+                  onProfile: _showProfile,
+                ),
+                if (_store.upcomingReminders.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  ReminderSection(
+                    store: _store,
+                    onOpenTask: _editTask,
+                    onViewAll: () => Navigator.of(context).pushNamed(
+                      AppRoutes.reminders,
+                      arguments: RemindersArgs(
+                        store: _store,
+                        session: widget.session,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                _buildTaskWorkspaceCard(context),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final String name =
+        (widget.displayName != null && widget.displayName!.trim().isNotEmpty)
+        ? widget.displayName!.trim()
+        : (widget.session == null ? 'Guest' : widget.ownerId.split('@').first);
+
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Good evening, $name',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Track your coursework, deadlines, and local progress.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _HeaderIconButton(
+          tooltip: 'Achievements',
+          icon: Icons.emoji_events_outlined,
+          onPressed: _showAchievements,
+        ),
+        const SizedBox(width: 8),
+        _HeaderIconButton(
+          tooltip: 'Profile',
+          icon: Icons.person_outline_rounded,
+          onPressed: _showProfile,
+        ),
+        const SizedBox(width: 12),
+        FilledButton.icon(
+          onPressed: _createTask,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('New task'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryBanner(
+    BuildContext context, {
+    required int pendingCount,
+    required double completionRate,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final int percent = (completionRate * 100).round();
+
+    return AppCard(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'FOCUS SUMMARY',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  pendingCount == 0
+                      ? 'All tasks completed.'
+                      : '$pendingCount active task${pendingCount == 1 ? '' : 's'} remaining',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$percent% completion rate across your workspace',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          OutlinedButton.icon(
+            onPressed: _openAssistant,
+            icon: Icon(
+              Icons.auto_awesome_outlined,
+              size: 16,
+              color: scheme.primary,
+            ),
+            label: const Text('Plan with AI'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKpiRow(
+    BuildContext context, {
+    required int pendingCount,
+    required int overdueCount,
+    required int completedCount,
+    required double completionRate,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _MetricCard(
+            label: 'To do',
+            value: '$pendingCount',
+            subtext: 'Active',
+            dotColor: scheme.primary,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _MetricCard(
+            label: 'Overdue',
+            value: '$overdueCount',
+            subtext: overdueCount > 0 ? 'Needs attention' : 'On schedule',
+            dotColor: overdueCount > 0 ? scheme.error : scheme.outline,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _MetricCard(
+            label: 'Completed',
+            value: '$completedCount',
+            subtext: '${(completionRate * 100).round()}% done',
+            dotColor: const Color(0xFF10B981),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTaskWorkspaceCard(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          DashboardHeader(
-            store: _store,
-            displayName: widget.displayName,
-            avatarStore: widget.avatarStore,
-            onAchievements: _showAchievements,
-            onProfile: _showProfile,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _toolbar(context),
-          if (_store.pageCount > 1) ...[
-            const SizedBox(height: AppSpacing.md),
-            _pagination(context),
-          ],
-          if (_store.upcomingReminders.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.lg),
-            ReminderSection(store: _store, onOpenTask: _editTask),
-          ],
-          const SizedBox(height: AppSpacing.xl),
           AppSectionHeader(
             title: 'Your tasks',
             subtitle: '${_store.filteredCount} shown',
           ),
-          if (_store.isLoading && _store.hasLoaded) ...[
+          const SizedBox(height: AppSpacing.md),
+          _toolbar(context),
+          if (_store.pageCount > 1) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: const LinearProgressIndicator(minHeight: 3),
-            ),
+            _pagination(context),
           ],
-          if (_store.error != null) ...[
+          if (_store.isLoading && _store.hasLoaded) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
+          if (_store.error != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             AppErrorBanner(
               message: _store.error!,
@@ -424,8 +668,112 @@ class _HomeScreenState extends State<HomeScreen> {
               onDismiss: _store.clearError,
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           ..._taskSection(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMomentumCard(
+    BuildContext context, {
+    required int completedCount,
+    required int totalCount,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final progress = _store.levelProgress;
+
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(
+                'Progress',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Level ${progress.level}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress.progress,
+              minHeight: 6,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${progress.xpIntoLevel} / ${progress.xpForNextLevel} XP to Level ${progress.level + 1}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const Divider(height: 24),
+          _StatKeyValueRow(
+            label: 'Completed',
+            value: '$completedCount of $totalCount',
+          ),
+          const SizedBox(height: 8),
+          _StatKeyValueRow(
+            label: 'Achievements',
+            value: '${_store.achievements.length} unlocked',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionsCard(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'Shortcuts',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _ShortcutRow(
+            icon: Icons.add_task_rounded,
+            title: 'Create task',
+            subtitle: 'Add deadline, course & tags',
+            onTap: _createTask,
+          ),
+          const SizedBox(height: 8),
+          _ShortcutRow(
+            icon: Icons.auto_awesome_outlined,
+            title: 'AI study planner',
+            subtitle: 'Break down assignments',
+            onTap: _openAssistant,
+          ),
+          const SizedBox(height: 8),
+          _ShortcutRow(
+            icon: Icons.notifications_none_rounded,
+            title: 'Reminders',
+            subtitle: '${_store.upcomingReminders.length} scheduled',
+            onTap: () => Navigator.of(context).pushNamed(
+              AppRoutes.reminders,
+              arguments: RemindersArgs(store: _store, session: widget.session),
+            ),
+          ),
         ],
       ),
     );
@@ -462,20 +810,17 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _taskSection(BuildContext context) {
     if (_store.tasks.isEmpty) {
       return <Widget>[
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: AppEmptyState(
-            icon: Icons.checklist_rounded,
-            title: 'No tasks yet',
-            message:
-                'Create your first task to start tracking progress and '
-                'earning XP.',
-            action: AppButton(
-              label: 'Create your first task',
-              icon: Icons.add_rounded,
-              onPressed: _createTask,
-              expand: true,
-            ),
+        AppEmptyState(
+          icon: Icons.checklist_rounded,
+          title: 'No tasks yet',
+          message:
+              'Create your first task to start tracking progress and '
+              'earning XP.',
+          action: AppButton(
+            label: 'Create your first task',
+            icon: Icons.add_rounded,
+            onPressed: _createTask,
+            expand: true,
           ),
         ),
       ];
@@ -483,23 +828,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (_store.filteredCount == 0) {
       return <Widget>[
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: AppEmptyState(
-            compact: true,
-            icon: Icons.filter_alt_off_outlined,
-            title: 'No matching tasks',
-            message: 'No tasks match your search or filter.',
-            action: AppButton(
-              label: 'Clear filters',
-              icon: Icons.filter_alt_off_rounded,
-              variant: AppButtonVariant.outline,
-              onPressed: () {
-                _search.clear();
-                _store.setQuery('');
-                _store.setFilter(TaskFilter.all);
-              },
-            ),
+        AppEmptyState(
+          compact: true,
+          icon: Icons.filter_alt_off_outlined,
+          title: 'No matching tasks',
+          message: 'No tasks match your search or filter.',
+          action: AppButton(
+            label: 'Clear filters',
+            icon: Icons.filter_alt_off_rounded,
+            variant: AppButtonVariant.outline,
+            onPressed: () {
+              _search.clear();
+              _store.setQuery('');
+              _store.setFilter(TaskFilter.all);
+            },
           ),
         ),
       ];
@@ -570,6 +912,200 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: const Icon(Icons.chevron_right_rounded),
         ),
       ],
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurfaceVariant,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+      ),
+      icon: Icon(icon, size: 19),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.subtext,
+    required this.dotColor,
+  });
+
+  final String label;
+  final String value;
+  final String subtext;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: <Widget>[
+              Text(
+                value,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  subtext,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatKeyValueRow extends StatelessWidget {
+  const _StatKeyValueRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Text(
+          value,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShortcutRow extends StatelessWidget {
+  const _ShortcutRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 17,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

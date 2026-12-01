@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/admin/presentation/pages/admin_dashboard_page.dart';
@@ -105,13 +104,9 @@ enum ShellDestination {
 
 /// Responsive application frame shared by every signed-in surface.
 ///
-/// * Phones use a five-destination bottom navigation.
-/// * Tablets use a navigation rail so all seven destinations stay reachable.
-/// * Desktops use the full sidebar.
-///
-/// Pages are created the first time they are visited and then kept alive in an
-/// [IndexedStack]. This preserves scroll position and form state without firing
-/// calendar or assistant requests for tabs the user never opens.
+/// * Phones (< 600 px) use a five-destination bottom navigation.
+/// * Tablets (600–1023 px) use a navigation rail so all destinations stay reachable.
+/// * Desktops (>= 1024 px) use the full sidebar.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -134,6 +129,8 @@ class _AppShellState extends State<AppShell> {
   static const double _railBreakpoint = 600;
   static const double _sidebarBreakpoint = 1024;
   static const double _compactPhoneBreakpoint = 360;
+
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey();
 
   late final TaskStore _store;
   late final bool _ownsStore;
@@ -158,10 +155,6 @@ class _AppShellState extends State<AppShell> {
     _store =
         widget.store ??
         TaskStore(
-          // Guest workspaces are local-only. Passing an empty token prevents
-          // the repository from probing secure storage, which also keeps the
-          // offline flow deterministic in tests and on platforms without a
-          // secure-storage implementation.
           repository: ApiTaskRepository(token: widget.session?.token ?? ''),
           ownerId: widget.ownerId,
         );
@@ -236,9 +229,6 @@ class _AppShellState extends State<AppShell> {
     };
   }
 
-  /// The administrative console is reachable only with an administrator
-  /// session. Standard users never see the destination, and a forged deep
-  /// link lands them on a sign-in placeholder instead of the console.
   Widget _adminPage() {
     final session = widget.session;
     if (session == null || !session.isAdmin) {
@@ -264,8 +254,6 @@ class _AppShellState extends State<AppShell> {
     setState(() => _selected = destination);
   }
 
-  /// Destinations visible to this session. The admin console is hidden for
-  /// standard users — the server enforces authorisation either way.
   List<ShellDestination> get _visibleDestinations => ShellDestination.values
       .where(
         (destination) =>
@@ -319,17 +307,10 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    // Desktop browsers never get the phone frame: a narrow window (or docked
-    // DevTools) must not collapse the whole shell to a bottom navigation bar.
-    // Mobile web/native keep the responsive phone behaviour.
-    final bool isDesktopTarget =
-        defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS &&
-        defaultTargetPlatform != TargetPlatform.fuchsia;
     final bool showSidebar = width >= _sidebarBreakpoint;
-    final bool showRail =
-        !showSidebar && (width >= _railBreakpoint || isDesktopTarget);
+    final bool showRail = !showSidebar && width >= _railBreakpoint;
     final bool compactPhones = width < _compactPhoneBreakpoint;
+    final bool isPhone = width < _railBreakpoint;
 
     final pages = Column(
       children: <Widget>[
@@ -340,6 +321,12 @@ class _AppShellState extends State<AppShell> {
             _store.load();
             _store.retrySync();
           },
+          destinations: _visibleDestinations,
+          selected: _selected,
+          onSelect: _selectPage,
+          onMenuPressed: isPhone
+              ? () => _scaffoldKey.currentState?.openDrawer()
+              : null,
         ),
         Expanded(
           child: IndexedStack(
@@ -373,7 +360,9 @@ class _AppShellState extends State<AppShell> {
 
   Widget _desktopFrame(Widget pages) {
     final theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0B0E14) : null,
       body: Row(
         children: <Widget>[
           AnimatedBuilder(
@@ -396,7 +385,9 @@ class _AppShellState extends State<AppShell> {
           VerticalDivider(
             width: 1,
             thickness: 1,
-            color: theme.colorScheme.outlineVariant,
+            color: isDark
+                ? const Color(0xFF222938)
+                : theme.colorScheme.outlineVariant,
           ),
           Expanded(child: pages),
         ],
@@ -405,7 +396,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _tabletFrame(Widget pages) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0B0E14) : null,
       body: Row(
         children: <Widget>[
           AppNavigationRail(
@@ -425,7 +418,10 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _phoneFrame(Widget pages, {required bool compact}) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: isDark ? const Color(0xFF0B0E14) : null,
       body: pages,
       bottomNavigationBar: AppBottomNavigation(
         destinations: _mobileDestinations,
@@ -434,6 +430,55 @@ class _AppShellState extends State<AppShell> {
             ? NavigationDestinationLabelBehavior.onlyShowSelected
             : NavigationDestinationLabelBehavior.alwaysShow,
         onSelected: _onMobileSelected,
+      ),
+      drawer: _buildMobileDrawer(context),
+    );
+  }
+
+  Widget _buildMobileDrawer(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bool isDark = scheme.brightness == Brightness.dark;
+    final secondary = _visibleDestinations
+        .where((destination) => !destination.mobile)
+        .toList(growable: false);
+
+    return Drawer(
+      backgroundColor: isDark ? const Color(0xFF12161F) : null,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Sections',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final destination in secondary)
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: Icon(
+                    destination == _selected
+                        ? destination.selectedIcon
+                        : destination.icon,
+                    color: destination == _selected
+                        ? const Color(0xFF3B82F6)
+                        : scheme.onSurfaceVariant,
+                  ),
+                  title: Text(destination.label),
+                  selected: destination == _selected,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _selectPage(destination);
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -444,11 +489,19 @@ class _CompactShellHeader extends StatelessWidget {
     required this.title,
     required this.store,
     required this.onRefresh,
+    required this.destinations,
+    required this.selected,
+    required this.onSelect,
+    this.onMenuPressed,
   });
 
   final String title;
   final TaskStore store;
   final VoidCallback onRefresh;
+  final List<ShellDestination> destinations;
+  final ShellDestination selected;
+  final ValueChanged<ShellDestination> onSelect;
+  final VoidCallback? onMenuPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +509,7 @@ class _CompactShellHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
+        ? const Color(0xFF222938)
         : scheme.outlineVariant;
 
     return AnimatedBuilder(
@@ -474,13 +527,21 @@ class _CompactShellHeader extends StatelessWidget {
 
         return Container(
           height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 600 ? 12 : 20,
+          ),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF111827) : scheme.surface,
+            color: isDark ? const Color(0xFF0B0E14) : scheme.surface,
             border: Border(bottom: BorderSide(color: borderColor)),
           ),
           child: Row(
             children: <Widget>[
+              _HeaderIconButton(
+                icon: Icons.menu_rounded,
+                tooltip: 'All sections',
+                onPressed: onMenuPressed ?? () => _showMenu(context),
+              ),
+              const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   title,
@@ -527,70 +588,431 @@ class _CompactShellHeader extends StatelessWidget {
     );
   }
 
-  void _showReminders(BuildContext context) {
-    final reminders = store.upcomingReminders;
-    showDialog<void>(
+  void _showMenu(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: isDark ? const Color(0xFF12161F) : null,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         final theme = Theme.of(ctx);
         final scheme = theme.colorScheme;
-        return AlertDialog(
-          title: const Text('Reminders'),
-          content: SizedBox(
-            width: 360,
-            child: reminders.isEmpty
-                ? Text(
-                    'No reminders scheduled.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  )
-                : ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 320),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: reminders.length > 8 ? 8 : reminders.length,
-                      separatorBuilder: (_, separatorIndex) =>
-                          const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final task = reminders[i];
-                        final due = task.isReminderDue();
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            due
-                                ? Icons.notifications_active_rounded
-                                : Icons.schedule_rounded,
-                            color: due ? scheme.error : scheme.primary,
-                            size: 20,
-                          ),
-                          title: Text(
-                            task.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            due ? 'Due now' : 'Scheduled',
-                            style: TextStyle(
-                              color: due
-                                  ? scheme.error
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Close'),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF222938) : Colors.black26,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Text(
+                  'Sections',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final destination in destinations)
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: Icon(
+                      destination == selected
+                          ? destination.selectedIcon
+                          : destination.icon,
+                      color: destination == selected
+                          ? const Color(0xFF3B82F6)
+                          : scheme.onSurfaceVariant,
+                    ),
+                    title: Text(destination.label),
+                    selected: destination == selected,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      onSelect(destination);
+                    },
+                  ),
+              ],
             ),
-          ],
+          ),
         );
       },
+    );
+  }
+
+  void _showReminders(BuildContext context) {
+    final bool isWide = MediaQuery.sizeOf(context).width >= 600;
+    if (isWide) {
+      showDialog<void>(
+        context: context,
+        barrierColor: Colors.black54,
+        builder: (ctx) => Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 60, right: 20, left: 20),
+            child: Material(
+              color: Colors.transparent,
+              child: _NotificationPanel(
+                store: store,
+                onSelectTask: (task) {
+                  Navigator.of(ctx).pop();
+                  onSelect(ShellDestination.tasks);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+    } else {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => _NotificationPanel(
+          store: store,
+          isBottomSheet: true,
+          onSelectTask: (task) {
+            Navigator.of(ctx).pop();
+            onSelect(ShellDestination.tasks);
+          },
+        ),
+      );
+    }
+  }
+}
+
+class _NotificationPanel extends StatelessWidget {
+  const _NotificationPanel({
+    required this.store,
+    required this.onSelectTask,
+    this.isBottomSheet = false,
+  });
+
+  final TaskStore store;
+  final ValueChanged<dynamic> onSelectTask;
+  final bool isBottomSheet;
+
+  String _formatStamp(DateTime dt) {
+    const months = <String>[
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final local = dt.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final min = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '${local.day} ${months[local.month - 1]}, ${local.year}  •  $hour:$min $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color surface = isDark ? const Color(0xFF12161F) : Colors.white;
+    final Color border = isDark
+        ? const Color(0xFF222938)
+        : Colors.black.withValues(alpha: 0.08);
+    final Color titleColor = isDark
+        ? const Color(0xFFF3F4F6)
+        : const Color(0xFF111827);
+    final Color subColor = isDark
+        ? const Color(0xFF9CA3AF)
+        : const Color(0xFF6B7280);
+    final Color mutedColor = isDark
+        ? const Color(0xFF6B7280)
+        : const Color(0xFF9CA3AF);
+
+    final reminders = store.upcomingReminders;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final tomorrowStart = todayStart.add(const Duration(days: 1));
+
+    final todayItems = reminders
+        .where((t) {
+          final dt = (t.reminderAt ?? t.dueDate)?.toLocal();
+          if (dt == null) return t.isReminderDue();
+          return (!dt.isBefore(todayStart) && dt.isBefore(tomorrowStart)) ||
+              t.isReminderDue();
+        })
+        .toList(growable: false);
+
+    final otherItems = reminders
+        .where((t) => !todayItems.contains(t))
+        .toList(growable: false);
+
+    return Container(
+      width: isBottomSheet ? double.infinity : 390,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+      ),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: isBottomSheet
+            ? const BorderRadius.vertical(top: Radius.circular(20))
+            : BorderRadius.circular(18),
+        border: Border.all(color: border),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 14, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Notification',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        todayItems.isEmpty
+                            ? 'You have ${reminders.length} scheduled reminder${reminders.length == 1 ? '' : 's'}.'
+                            : 'You have ${todayItems.length} notification${todayItems.length == 1 ? '' : 's'} today.',
+                        style: TextStyle(fontSize: 12.5, color: subColor),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.close_rounded, size: 20, color: subColor),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: border),
+          if (reminders.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.notifications_none_rounded,
+                    size: 32,
+                    color: mutedColor,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'All caught up',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'No task reminders scheduled right now.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: subColor),
+                  ),
+                ],
+              ),
+            )
+          else
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (todayItems.isNotEmpty) ...<Widget>[
+                      Text(
+                        'Today',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      for (var i = 0; i < todayItems.length; i++) ...<Widget>[
+                        _NotificationRow(
+                          task: todayItems[i],
+                          stamp: _formatStamp(
+                            todayItems[i].reminderAt ??
+                                todayItems[i].dueDate ??
+                                DateTime.now(),
+                          ),
+                          titleColor: titleColor,
+                          subColor: subColor,
+                          mutedColor: mutedColor,
+                          onTap: () => onSelectTask(todayItems[i]),
+                        ),
+                        if (i < todayItems.length - 1)
+                          Divider(height: 22, color: border),
+                      ],
+                    ],
+                    if (otherItems.isNotEmpty) ...<Widget>[
+                      if (todayItems.isNotEmpty) const SizedBox(height: 20),
+                      Text(
+                        'Upcoming',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      for (var i = 0; i < otherItems.length; i++) ...<Widget>[
+                        _NotificationRow(
+                          task: otherItems[i],
+                          stamp: _formatStamp(
+                            otherItems[i].reminderAt ??
+                                otherItems[i].dueDate ??
+                                DateTime.now(),
+                          ),
+                          titleColor: titleColor,
+                          subColor: subColor,
+                          mutedColor: mutedColor,
+                          onTap: () => onSelectTask(otherItems[i]),
+                        ),
+                        if (i < otherItems.length - 1)
+                          Divider(height: 22, color: border),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({
+    required this.task,
+    required this.stamp,
+    required this.titleColor,
+    required this.subColor,
+    required this.mutedColor,
+    required this.onTap,
+  });
+
+  final dynamic task;
+  final String stamp;
+  final Color titleColor;
+  final Color subColor;
+  final Color mutedColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool due = task.isReminderDue();
+    final Color badgeColor = due
+        ? const Color(0xFFEF4444)
+        : const Color(0xFF2563EB);
+    final String course = (task.course as String?)?.trim() ?? '';
+    final String notes = (task.notes as String?)?.trim() ?? '';
+    final String subtitle = notes.isNotEmpty
+        ? notes
+        : course.isNotEmpty
+        ? 'Reminder scheduled for $course.'
+        : (due
+              ? 'This task reminder is due now.'
+              : 'Upcoming scheduled task reminder.');
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              margin: const EdgeInsets.only(top: 2),
+              decoration: BoxDecoration(
+                color: badgeColor,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                due
+                    ? Icons.notifications_active_rounded
+                    : Icons.mark_email_unread_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    task.title as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: subColor),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    stamp,
+                    style: TextStyle(fontSize: 11, color: mutedColor),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

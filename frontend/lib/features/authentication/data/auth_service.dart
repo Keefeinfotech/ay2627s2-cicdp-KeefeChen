@@ -98,8 +98,13 @@ class AuthService {
   Future<Session?> validateSession(Session session) async {
     try {
       await _api.getJson(ApiEndpoints.authMe, token: session.token);
-      ApiClient.setLatestToken(session.token);
-      return session;
+      // A silent refresh during the /me request rotates the stored token pair.
+      // Re-read it so callers use the current access token instead of the one
+      // captured before validation. Writing the stale token back into the
+      // ApiClient cache here would defeat the refresh (and every later request
+      // would 401 again).
+      final current = await _sessions.read();
+      return current ?? session;
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
         await clearSession();

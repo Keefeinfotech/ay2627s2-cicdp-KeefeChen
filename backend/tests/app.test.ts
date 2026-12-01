@@ -1,4 +1,3 @@
-
 /*
  * File Name: app.test.ts
  * Description: Tests the Express API health endpoint.
@@ -16,6 +15,6 @@ describe("GET /api/health", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.status).toBe("ok");
-    expect(response.body.service).toBe("personal-secretary-api");
+    expect(response.body.service).toBe("auxilia-api");
   });
 });

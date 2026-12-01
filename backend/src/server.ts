@@ -16,6 +16,7 @@ import {
   getPort,
   isProduction,
   isRateLimitRedisEnabled,
+  isSmtpConfigured,
 } from "./config/environment.js";
 import { connectRedis, closeRedisClient } from "./config/redis.js";
 import "./shared/jobs/index.js";
@@ -56,6 +57,17 @@ const start = async (): Promise<void> => {
     });
 
     process.exit(1);
+  }
+
+  // Surface a missing mail transport at boot: invitations and password resets
+  // would otherwise fail silently until the first user tries them.
+  if (!isSmtpConfigured()) {
+    const log = isProduction() ? logger.error : logger.warn;
+    log(
+      "SMTP is not configured (SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_FROM); " +
+        "password reset and invitation emails will not be delivered. " +
+        "Run 'npm run smtp:test' to diagnose.",
+    );
   }
 
   // Render (and most PaaS platforms) inject PORT and probe the service on it.

@@ -115,7 +115,6 @@ class ProfilePage extends StatelessWidget {
 
     return Scaffold(
       body: SafeArea(
-        bottom: false,
         child: AnimatedBuilder(
           animation: store,
           builder: (context, _) {
@@ -616,6 +615,8 @@ class _ProfileStatCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
               color: scheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,

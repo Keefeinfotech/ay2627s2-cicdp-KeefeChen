@@ -75,6 +75,9 @@ class DashboardHeader extends StatelessWidget {
                 size: AppSizes.iconLg,
                 color: TabWeather.display(TabWeather.completed, scheme),
               ),
+              constraints: MediaQuery.of(context).size.width < 600
+                  ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                  : null,
             ),
             const SizedBox(width: AppSpacing.xxs),
             if (avatarStore == null)

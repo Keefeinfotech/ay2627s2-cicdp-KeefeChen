@@ -10,6 +10,9 @@ abstract final class ApiEndpoints {
   static const String authMe = '/api/auth/me';
   static const String aiChat = '/api/ai/chat';
   static const String aiDraft = '/api/ai/draft';
+  static const String assistantAct = '/api/assistant/act';
+  static const String assistantConfirmAction = '/api/assistant/confirm-action';
+  static const String assistantCancelAction = '/api/assistant/cancel-action';
   static const String tasks = '/api/tasks';
   static String task(String id) => '/api/tasks/$id';
   static const String groups = '/api/groups';
@@ -19,6 +22,7 @@ abstract final class ApiEndpoints {
   static const String invitationAccept = '/api/invitations/accept';
   static const String calendar = '/api/calendar';
   static const String calendarConflicts = '/api/calendar/conflicts';
+  static String calendarById(String id) => '/api/calendar/$id';
 
   static const String authForgotPassword = '/api/auth/forgot-password';
 

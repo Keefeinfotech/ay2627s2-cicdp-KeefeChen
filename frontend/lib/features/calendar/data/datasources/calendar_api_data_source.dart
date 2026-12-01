@@ -57,6 +57,30 @@ class CalendarApiDataSource {
     return parsed;
   }
 
+  Future<CalendarEvent> updateEvent({
+    required String token,
+    required CalendarEvent event,
+  }) async {
+    final data = await _api.patchJson(
+      ApiEndpoints.calendarById(event.id),
+      event.toCreateJson(),
+      token: token,
+    );
+
+    final parsed = CalendarEvent.tryFromJson(data['data']);
+    if (parsed == null) {
+      throw ApiException(
+        'The server returned an incomplete calendar event.',
+        statusCode: 200,
+      );
+    }
+    return parsed;
+  }
+
+  Future<void> deleteEvent({required String token, required String id}) async {
+    await _api.deleteJson(ApiEndpoints.calendarById(id), token: token);
+  }
+
   Future<List<CalendarEvent>> checkConflicts({
     required String token,
     required DateTime startTime,

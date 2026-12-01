@@ -306,6 +306,9 @@ class _CalendarPageState extends State<CalendarPage> {
                   ),
                   TextButton(
                     onPressed: _controller.goToToday,
+                    style: const ButtonStyle(
+                      minimumSize: WidgetStatePropertyAll<Size>(Size(44, 44)),
+                    ),
                     child: const Text('Today'),
                   ),
                   IconButton(
@@ -349,7 +352,11 @@ class _CalendarPageState extends State<CalendarPage> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Expanded(child: heading),
-                  Flexible(flex: 1, fit: FlexFit.loose, child: nav),
+                  const SizedBox(width: AppSpacing.sm),
+                  // The navigation controls and filter have a natural minimum
+                  // width. Letting them flex made them shrink below that and
+                  // overflow; instead the heading yields the space to them.
+                  nav,
                   const SizedBox(width: AppSpacing.sm),
                   _ProjectFilter(controller: _controller),
                 ],
