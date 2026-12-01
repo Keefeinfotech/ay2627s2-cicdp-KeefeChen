@@ -448,7 +448,6 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
         : _buildCalendarView(context);
   }
 
-
   List<Task> _sortedVisibleTasks() => _store.visibleTasks.toList();
 
   Widget _buildBoardView(BuildContext context) {
@@ -460,58 +459,56 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
 
     Widget column(String title, Color accent, List<Task> items) {
       return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: accent,
-                          ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${items.length}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
                   child: Text(
-                    'Nothing here',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700, color: accent),
                   ),
-                )
-              else
-                for (final task in items) _boardCard(context, task),
-            ],
-          ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${items.length}',
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: accent, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'Nothing here',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              )
+            else
+              for (final task in items) _boardCard(context, task),
+          ],
+        ),
       );
     }
 
@@ -553,11 +550,11 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            decoration: task.isCompleted
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
+                        fontWeight: FontWeight.w600,
+                        decoration: task.isCompleted
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
                     ),
                   ),
                 ],
@@ -567,7 +564,11 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
                 spacing: 6,
                 runSpacing: 4,
                 children: <Widget>[
-                  _miniBadge(context, task.priority.label, scheme.onSurfaceVariant),
+                  _miniBadge(
+                    context,
+                    task.priority.label,
+                    scheme.onSurfaceVariant,
+                  ),
                   if (task.dueDate != null)
                     _miniBadge(
                       context,
@@ -607,10 +608,8 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w600,
-            ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -645,9 +644,8 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 'No tasks to show on the calendar.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
           for (final key in keys) ...[
@@ -656,9 +654,9 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
               child: Text(
                 key,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.primary,
-                    ),
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
               ),
             ),
             for (final task in groups[key]!) _calendarTile(context, task),
@@ -669,9 +667,9 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
               child: Text(
                 'No due date',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
             for (final task in undated) _calendarTile(context, task),
@@ -695,17 +693,14 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            decoration:
-                task.isCompleted ? TextDecoration.lineThrough : null,
+            decoration: task.isCompleted ? TextDecoration.lineThrough : null,
           ),
         ),
         subtitle: task.dueDate == null
             ? null
             : Text(
                 formatTaskDate(task.dueDate!),
-                style: TextStyle(
-                  color: task.isOverdue ? scheme.error : null,
-                ),
+                style: TextStyle(color: task.isOverdue ? scheme.error : null),
               ),
         trailing: IconButton(
           tooltip: 'Edit',
