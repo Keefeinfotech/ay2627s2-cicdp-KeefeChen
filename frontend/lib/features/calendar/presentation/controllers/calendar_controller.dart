@@ -205,11 +205,12 @@ class CalendarController extends ChangeNotifier {
     try {
       final result = await repository.updateEvent(event: event, token: token);
       _warning = result.warning;
-      _events = _events
-          .where((e) => e.id != event.id && e.id != result.event.id)
-          .toList(growable: true)
-        ..add(result.event)
-        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      _events =
+          _events
+              .where((e) => e.id != event.id && e.id != result.event.id)
+              .toList(growable: true)
+            ..add(result.event)
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
       _analysis = analyzer(
         _events,
         startDate: rangeStart,

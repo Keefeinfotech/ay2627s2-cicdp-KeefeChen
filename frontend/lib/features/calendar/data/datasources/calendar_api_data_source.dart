@@ -77,10 +77,7 @@ class CalendarApiDataSource {
     return parsed;
   }
 
-  Future<void> deleteEvent({
-    required String token,
-    required String id,
-  }) async {
+  Future<void> deleteEvent({required String token, required String id}) async {
     await _api.deleteJson(ApiEndpoints.calendarById(id), token: token);
   }
 

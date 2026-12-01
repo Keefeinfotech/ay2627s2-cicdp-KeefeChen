@@ -652,7 +652,7 @@ class _CompactShellHeader extends StatelessWidget {
     );
   }
 
-void _showReminders(BuildContext context) {
+  void _showReminders(BuildContext context) {
     final bool isWide = MediaQuery.sizeOf(context).width >= 600;
     if (isWide) {
       showDialog<void>(
@@ -731,26 +731,32 @@ class _NotificationPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color surface = isDark ? const Color(0xFF12161F) : Colors.white;
-    final Color border =
-        isDark ? const Color(0xFF222938) : Colors.black.withValues(alpha: 0.08);
-    final Color titleColor =
-        isDark ? const Color(0xFFF3F4F6) : const Color(0xFF111827);
-    final Color subColor =
-        isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
-    final Color mutedColor =
-        isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF);
+    final Color border = isDark
+        ? const Color(0xFF222938)
+        : Colors.black.withValues(alpha: 0.08);
+    final Color titleColor = isDark
+        ? const Color(0xFFF3F4F6)
+        : const Color(0xFF111827);
+    final Color subColor = isDark
+        ? const Color(0xFF9CA3AF)
+        : const Color(0xFF6B7280);
+    final Color mutedColor = isDark
+        ? const Color(0xFF6B7280)
+        : const Color(0xFF9CA3AF);
 
     final reminders = store.upcomingReminders;
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final tomorrowStart = todayStart.add(const Duration(days: 1));
 
-    final todayItems = reminders.where((t) {
-      final dt = (t.reminderAt ?? t.dueDate)?.toLocal();
-      if (dt == null) return t.isReminderDue();
-      return (!dt.isBefore(todayStart) && dt.isBefore(tomorrowStart)) ||
-          t.isReminderDue();
-    }).toList(growable: false);
+    final todayItems = reminders
+        .where((t) {
+          final dt = (t.reminderAt ?? t.dueDate)?.toLocal();
+          if (dt == null) return t.isReminderDue();
+          return (!dt.isBefore(todayStart) && dt.isBefore(tomorrowStart)) ||
+              t.isReminderDue();
+        })
+        .toList(growable: false);
 
     final otherItems = reminders
         .where((t) => !todayItems.contains(t))
@@ -937,17 +943,18 @@ class _NotificationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool due = task.isReminderDue();
-    final Color badgeColor =
-        due ? const Color(0xFFEF4444) : const Color(0xFF2563EB);
+    final Color badgeColor = due
+        ? const Color(0xFFEF4444)
+        : const Color(0xFF2563EB);
     final String course = (task.course as String?)?.trim() ?? '';
     final String notes = (task.notes as String?)?.trim() ?? '';
     final String subtitle = notes.isNotEmpty
         ? notes
         : course.isNotEmpty
-            ? 'Reminder scheduled for $course.'
-            : (due
-                ? 'This task reminder is due now.'
-                : 'Upcoming scheduled task reminder.');
+        ? 'Reminder scheduled for $course.'
+        : (due
+              ? 'This task reminder is due now.'
+              : 'Upcoming scheduled task reminder.');
 
     return InkWell(
       onTap: onTap,

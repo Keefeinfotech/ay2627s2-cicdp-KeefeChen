@@ -62,7 +62,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _ownsStore = widget.store == null;
-    _store = widget.store ??
+    _store =
+        widget.store ??
         TaskStore(
           repository: ApiTaskRepository(token: widget.session?.token ?? ''),
           ownerId: widget.ownerId,
@@ -352,10 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
-      body: SafeArea(
-        bottom: false,
-        child: _buildBody(context, isWide: isWide),
-      ),
+      body: SafeArea(bottom: false, child: _buildBody(context, isWide: isWide)),
     );
   }
 
@@ -368,8 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final int totalCount = _store.tasks.length;
-    final int completedCount =
-        _store.tasks.where((t) => t.isCompleted).length;
+    final int completedCount = _store.tasks.where((t) => t.isCompleted).length;
     final int pendingCount = totalCount - completedCount;
     final int overdueCount = _store.tasks
         .where(
@@ -379,8 +376,9 @@ class _HomeScreenState extends State<HomeScreen> {
               t.dueDate!.isBefore(DateTime.now()),
         )
         .length;
-    final double completionRate =
-        totalCount == 0 ? 0.0 : completedCount / totalCount;
+    final double completionRate = totalCount == 0
+        ? 0.0
+        : completedCount / totalCount;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -443,8 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ReminderSection(
                               store: _store,
                               onOpenTask: _editTask,
-                              onViewAll: () =>
-                                  Navigator.of(context).pushNamed(
+                              onViewAll: () => Navigator.of(context).pushNamed(
                                 AppRoutes.reminders,
                                 arguments: RemindersArgs(
                                   store: _store,
@@ -495,8 +492,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildDesktopHeader(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final String name = (widget.displayName != null &&
-            widget.displayName!.trim().isNotEmpty)
+    final String name =
+        (widget.displayName != null && widget.displayName!.trim().isNotEmpty)
         ? widget.displayName!.trim()
         : (widget.session == null ? 'Guest' : widget.ownerId.split('@').first);
 
@@ -774,10 +771,7 @@ class _HomeScreenState extends State<HomeScreen> {
             subtitle: '${_store.upcomingReminders.length} scheduled',
             onTap: () => Navigator.of(context).pushNamed(
               AppRoutes.reminders,
-              arguments: RemindersArgs(
-                store: _store,
-                session: widget.session,
-              ),
+              arguments: RemindersArgs(store: _store, session: widget.session),
             ),
           ),
         ],
@@ -1025,10 +1019,7 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _StatKeyValueRow extends StatelessWidget {
-  const _StatKeyValueRow({
-    required this.label,
-    required this.value,
-  });
+  const _StatKeyValueRow({required this.label, required this.value});
 
   final String label;
   final String value;

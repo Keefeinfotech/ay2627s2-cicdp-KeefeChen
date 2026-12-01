@@ -201,7 +201,8 @@ class CalendarRepository {
         return CalendarWriteResult(
           event: event,
           synced: false,
-          warning: 'Session expired. The event was removed on this device only.',
+          warning:
+              'Session expired. The event was removed on this device only.',
         );
       }
       rethrow;

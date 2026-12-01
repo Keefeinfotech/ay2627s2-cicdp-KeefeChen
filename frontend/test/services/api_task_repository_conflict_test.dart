@@ -26,12 +26,10 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  test('resolving a conflict with keepLocal preserves the local task in cache',
-      () async {
+  test('resolving a conflict with keepLocal preserves the local task in cache', () async {
     var postCount = 0;
     final client = MockClient((request) async {
-      if (request.method == 'POST' &&
-          request.url.path == '/api/tasks') {
+      if (request.method == 'POST' && request.url.path == '/api/tasks') {
         postCount += 1;
         if (postCount == 1) {
           // Force a create collision so a conflict is recorded.

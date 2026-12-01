@@ -36,7 +36,8 @@ class _ReportsPageState extends State<ReportsPage> {
   void initState() {
     super.initState();
     _ownsStore = widget.store == null;
-    _store = widget.store ??
+    _store =
+        widget.store ??
         TaskStore(repository: ApiTaskRepository(), ownerId: widget.ownerId);
     _controller = ReportsController(store: _store);
     _controller.initialize();
@@ -95,8 +96,8 @@ class _ReportsPageState extends State<ReportsPage> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     // Available content width inside horizontal padding (24 * 2)
-                    final double contentWidth =
-                        (constraints.maxWidth - 48).clamp(0, double.infinity);
+                    final double contentWidth = (constraints.maxWidth - 48)
+                        .clamp(0, double.infinity);
 
                     return RefreshIndicator(
                       onRefresh: _controller.refresh,
@@ -153,33 +154,37 @@ class _ReportsPageState extends State<ReportsPage> {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: ReportPeriod.values.map((period) {
-          final selected = _controller.period == period;
-          return GestureDetector(
-            onTap: () => _controller.setPeriod(period),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: selected
-                    ? scheme.primary.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                period.shortLabel,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+        children: ReportPeriod.values
+            .map((period) {
+              final selected = _controller.period == period;
+              return GestureDetector(
+                onTap: () => _controller.setPeriod(period),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? scheme.primary.withValues(alpha: 0.12)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    period.shortLabel,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          );
-        }).toList(growable: false),
+              );
+            })
+            .toList(growable: false),
       ),
     );
 
@@ -192,9 +197,7 @@ class _ReportsPageState extends State<ReportsPage> {
         foregroundColor: scheme.onSurface,
         side: BorderSide(color: scheme.outlineVariant),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       icon: const Icon(Icons.download_rounded, size: 17),
       label: const Text(
@@ -642,10 +645,11 @@ class _ReportsPageState extends State<ReportsPage> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: (healthy
-                          ? AppColors.successGreen
-                          : AppColors.warningAmber)
-                      .withValues(alpha: 0.14),
+                  color:
+                      (healthy
+                              ? AppColors.successGreen
+                              : AppColors.warningAmber)
+                          .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -688,7 +692,11 @@ class _ReportsPageState extends State<ReportsPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Icon(Icons.auto_awesome_outlined, size: 18, color: scheme.primary),
+              Icon(
+                Icons.auto_awesome_outlined,
+                size: 18,
+                color: scheme.primary,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -775,8 +783,9 @@ class _KpiCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final Color pillColor =
-        metric.positive ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final Color pillColor = metric.positive
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -856,8 +865,8 @@ class _ProjectTableRow extends StatelessWidget {
     final Color accent = project.overdue > 0
         ? scheme.error
         : project.rate >= 1
-            ? AppColors.successGreen
-            : scheme.primary;
+        ? AppColors.successGreen
+        : scheme.primary;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),

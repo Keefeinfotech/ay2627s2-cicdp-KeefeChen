@@ -1873,4 +1873,3 @@ class _TaskTableScrollerState extends State<_TaskTableScroller> {
     );
   }
 }
-

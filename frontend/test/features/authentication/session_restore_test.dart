@@ -42,59 +42,64 @@ void main() {
     ApiClient.resetTokenCache();
   });
 
-  test('validateSession returns the rotated session after a silent refresh',
-      () async {
-    final store = _FakeSessionStore()
-      ..current = const Session(
-        token: 'old-token',
-        email: 'ada@example.com',
-        name: 'Ada',
-        refreshToken: 'old-refresh',
-      );
-    final auth = AuthService(
-      api: ApiClient(
-        baseUrl: 'https://auxilia.test',
-        client: MockClient((request) async {
-          if (request.url.path == ApiEndpoints.authMe) {
-            if (request.headers['Authorization'] == 'Bearer old-token') {
-              return _json(<String, dynamic>{'error': 'expired'}, statusCode: 401);
+  test(
+    'validateSession returns the rotated session after a silent refresh',
+    () async {
+      final store = _FakeSessionStore()
+        ..current = const Session(
+          token: 'old-token',
+          email: 'ada@example.com',
+          name: 'Ada',
+          refreshToken: 'old-refresh',
+        );
+      final auth = AuthService(
+        api: ApiClient(
+          baseUrl: 'https://auxilia.test',
+          client: MockClient((request) async {
+            if (request.url.path == ApiEndpoints.authMe) {
+              if (request.headers['Authorization'] == 'Bearer old-token') {
+                return _json(<String, dynamic>{
+                  'error': 'expired',
+                }, statusCode: 401);
+              }
+              return _json(<String, dynamic>{
+                'user': <String, dynamic>{'email': 'ada@example.com'},
+              });
             }
-            return _json(<String, dynamic>{
-              'user': <String, dynamic>{'email': 'ada@example.com'},
-            });
-          }
-          if (request.url.path == ApiEndpoints.authRefresh) {
-            return _json(<String, dynamic>{
-              'token': 'new-token',
-              'refreshToken': 'new-refresh',
-              'user': <String, dynamic>{
-                'email': 'ada@example.com',
-                'name': 'Ada',
-              },
-            });
-          }
-          return _json(<String, dynamic>{});
-        }),
-      ),
-      sessions: store,
-    );
-    ApiClient.tokenRefresher = auth.refreshSilently;
+            if (request.url.path == ApiEndpoints.authRefresh) {
+              return _json(<String, dynamic>{
+                'token': 'new-token',
+                'refreshToken': 'new-refresh',
+                'user': <String, dynamic>{
+                  'email': 'ada@example.com',
+                  'name': 'Ada',
+                },
+              });
+            }
+            return _json(<String, dynamic>{});
+          }),
+        ),
+        sessions: store,
+      );
+      ApiClient.tokenRefresher = auth.refreshSilently;
 
-    final restored = await auth.validateSession(
-      const Session(
-        token: 'old-token',
-        email: 'ada@example.com',
-        name: 'Ada',
-        refreshToken: 'old-refresh',
-      ),
-    );
+      final restored = await auth.validateSession(
+        const Session(
+          token: 'old-token',
+          email: 'ada@example.com',
+          name: 'Ada',
+          refreshToken: 'old-refresh',
+        ),
+      );
 
-    expect(store.current?.token, 'new-token');
-    expect(
-      restored?.token,
-      'new-token',
-      reason: 'a silently refreshed session must be returned so callers do not '
-          'keep using the expired access token',
-    );
-  });
+      expect(store.current?.token, 'new-token');
+      expect(
+        restored?.token,
+        'new-token',
+        reason:
+            'a silently refreshed session must be returned so callers do not '
+            'keep using the expired access token',
+      );
+    },
+  );
 }
