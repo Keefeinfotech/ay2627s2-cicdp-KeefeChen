@@ -17,6 +17,8 @@ class LevelProgress {
     if (xpForNextLevel <= 0) return 1;
     return (xpIntoLevel / xpForNextLevel).clamp(0.0, 1.0);
   }
+
+  double? get progress => null;
 }
 
 class Achievement {

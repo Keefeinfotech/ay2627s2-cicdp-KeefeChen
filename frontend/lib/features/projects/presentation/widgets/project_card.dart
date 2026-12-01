@@ -107,7 +107,9 @@ class ProjectCard extends StatelessWidget {
                         tooltip: 'Project actions for ${project.name}',
                         onPressed: onMenu,
                         icon: const Icon(Icons.more_vert_rounded),
-                        visualDensity: VisualDensity.compact,
+                        constraints: MediaQuery.of(context).size.width < 600
+                            ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                            : null,
                       ),
                   ],
                 ),

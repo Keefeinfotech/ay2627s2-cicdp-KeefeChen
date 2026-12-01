@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/network/api_client.dart';
 import '../../../home/data/task_store.dart';
 import '../../data/models/calendar_event.dart';
 import '../../data/repositories/calendar_repository.dart';
@@ -197,6 +198,56 @@ class CalendarController extends ChangeNotifier {
       _error = 'The event could not be created. Please try again.';
       notifyListeners();
       return null;
+    }
+  }
+
+  Future<CalendarWriteResult?> updateEvent(CalendarEvent event) async {
+    try {
+      final result = await repository.updateEvent(event: event, token: token);
+      _warning = result.warning;
+      _events = _events
+          .where((e) => e.id != event.id && e.id != result.event.id)
+          .toList(growable: true)
+        ..add(result.event)
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      _analysis = analyzer(
+        _events,
+        startDate: rangeStart,
+        endDate: rangeEnd.subtract(const Duration(days: 1)),
+      );
+      notifyListeners();
+      return result;
+    } on ApiException catch (err) {
+      _error = err.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      _error = 'The event could not be updated. Please try again.';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> deleteEvent(CalendarEvent event) async {
+    try {
+      final result = await repository.deleteEvent(event: event, token: token);
+      _warning = result?.warning;
+      _events = _events.where((e) => e.id != event.id).toList(growable: false);
+      _analysis = analyzer(
+        _events,
+        startDate: rangeStart,
+        endDate: rangeEnd.subtract(const Duration(days: 1)),
+      );
+      notifyListeners();
+      return true;
+    } on ApiException catch (err) {
+      _error = err.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _error = 'The event could not be deleted. Please try again.';
+      notifyListeners();
+      return false;
     }
   }
 

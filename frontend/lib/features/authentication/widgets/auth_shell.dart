@@ -5,14 +5,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_avatar.dart';
 
-/// Shared authentication layout following the Auxilia wireframe: a dark top
-/// app bar with a back arrow and centred title, a centred circular brand
-/// avatar, the supporting subtitle, then the stacked form content and the
-/// footer prompt with a link.
-///
-/// Screens supply their own constrained form column via [child] and the
-/// footer via [footer], so the chrome stays identical across sign in, sign
-/// up and the password reset flow.
 class AuthShell extends StatelessWidget {
   const AuthShell({
     super.key,
@@ -23,133 +15,264 @@ class AuthShell extends StatelessWidget {
     this.showBack,
   });
 
-  /// Centred title shown in the dark top app bar.
   final String title;
-
-  /// Supporting line rendered beneath the brand avatar.
   final String subtitle;
-
-  /// The form contents: stacked fields plus the primary and secondary
-  /// full-width buttons.
   final Widget child;
-
-  /// Optional prompt with a link shown after the form.
   final Widget? footer;
-
-  /// Overrides whether the back arrow appears. Defaults to whether the
-  /// current route can pop.
   final bool? showBack;
+
+  // Trust Blue architectural palette inspired by the reference layout
+  static const Color _trustBg = Color(0xFF071324);
+  static const Color _trustSurface = Color(0xFF0C1D35);
+  static const Color _trustBluePrimary = Color(0xFF2563EB);
+  static const Color _trustBlueBright = Color(0xFF38BDF8);
+  static const Color _trustGridLine = Color(0x2638BDF8);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bool canPop = showBack ?? (ModalRoute.of(context)?.canPop ?? false);
-    // Theme-aware chrome: dark mode gets the dark canvas instead of the
-    // light greige, keeping contrast of muted/secondary text readable.
     final bool isDark = theme.brightness == Brightness.dark;
-    final Color canvas = isDark ? AppColors.darkCanvas : AppColors.cocoCream;
+    final Color canvas = isDark ? _trustBg : AppColors.cocoCream;
 
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 880;
-    // In dark mode the form card follows the dark surface instead of the
-    // hardcoded white, so every label inside it keeps WCAG AA contrast.
-    final Color cardColor = isDark ? AppColors.darkSurface : AppColors.white;
-    final Color cardBorder = isDark
-        ? AppColors.darkBorder
-        : AppColors.borderGrey;
 
     if (isWide) {
-      // Wide (web/desktop) layout: brand panel on the left, form on the right.
       return Scaffold(
-        backgroundColor: canvas,
-        body: Row(
+        backgroundColor: _trustBg,
+        body: Stack(
           children: <Widget>[
-            Expanded(
-              flex: 5,
-              child: Container(
-                color: AppColors.deepNavy,
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    const ClipOval(child: BrandMark(size: 96)),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      AppConstants.appName,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        color: AppColors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
+            // 1. Subtle architectural grid lines & soft Trust Blue glow
+            Positioned.fill(child: CustomPaint(painter: _TrustGridPainter())),
+
+            // 2. Main Split Content: Form Card on Left + Architectural Trust Blue Feature Frame on Right
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.xxl,
+                      64, // Extra top clearance below the top-left brand header
+                      AppSpacing.xxl,
+                      AppSpacing.xl,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      AppConstants.tagline,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.white.withValues(alpha: 0.8),
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        // Left: Sleek Dark-Blue Form Card
+                        Expanded(
+                          flex: 5,
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.only(
+                              bottom: MediaQuery.viewInsetsOf(context).bottom,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: AppSizes.maxFormWidth,
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: _trustSurface.withValues(
+                                      alpha: 0.92,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: _trustBlueBright.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                    ),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                        blurRadius: 32,
+                                        offset: const Offset(0, 16),
+                                      ),
+                                    ],
+                                  ),
+                                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        'ACCOUNT / AUTHENTICATION',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: _trustBlueBright,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.2,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        title,
+                                        style: theme.textTheme.headlineSmall
+                                            ?.copyWith(
+                                              color: AppColors.white,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        subtitle,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: AppColors.white.withValues(
+                                                alpha: 0.68,
+                                              ),
+                                            ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.xl),
+                                      child,
+                                      if (footer != null) ...[
+                                        const SizedBox(height: AppSpacing.xl),
+                                        Center(child: footer),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(width: 40),
+
+                        // Right: Rounded Architectural Trust Blue Showcase Panel
+                        Expanded(
+                          flex: 6,
+                          child: Container(
+                            height: 540,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: _trustGridLine),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(32, 32, 0, 0),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: const BorderRadius.only(
+                                  topLeft: Radius.circular(64),
+                                ),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: <Color>[
+                                    _trustBluePrimary.withValues(alpha: 0.42),
+                                    const Color(0xFF0E2A52)
+                                        .withValues(alpha: 0.65),
+                                    _trustBg.withValues(alpha: 0.9),
+                                  ],
+                                ),
+                                border: Border(
+                                  top: BorderSide(
+                                    color: _trustBlueBright.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                  ),
+                                  left: BorderSide(
+                                    color: _trustBlueBright.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              padding: const EdgeInsets.all(44),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  Text(
+                                    'OFFLINE-FIRST WORKSPACE',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: _trustBlueBright,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'Pick up\nfrom here.',
+                                    style: theme.textTheme.displaySmall
+                                        ?.copyWith(
+                                          color: AppColors.white,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.12,
+                                          letterSpacing: -0.8,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    AppConstants.tagline,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: AppColors.white.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 32),
+                                  const Wrap(
+                                    spacing: 10,
+                                    runSpacing: 10,
+                                    children: <Widget>[
+                                      _TrustTag(label: 'Local SQLite Storage'),
+                                      _TrustTag(label: 'Smart Reminders'),
+                                      _TrustTag(label: 'Auto Cloud Sync'),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-            Expanded(
-              flex: 6,
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.xl,
-                    AppSpacing.xxl,
-                    AppSpacing.xl,
-                    AppSpacing.xxl + MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppSizes.maxFormWidth,
-                      ),
-                      child: Card(
-                        elevation: 0,
-                        color: cardColor,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                          side: BorderSide(color: cardBorder),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xxl),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                title,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Text(
-                                subtitle,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xl),
-                              child,
-                              if (footer != null) ...[
-                                const SizedBox(height: AppSpacing.xl),
-                                Center(child: footer),
-                              ],
-                            ],
-                          ),
+
+            // 3. Top-left Brand Header placed LAST so it always stays crisp on top
+            Positioned(
+              top: 22,
+              left: 36,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: _trustBluePrimary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Center(
+                      child: Text(
+                        'A',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    AppConstants.appName,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -157,10 +280,16 @@ class AuthShell extends StatelessWidget {
       );
     }
 
+    // Mobile / Narrow Screen Layout
+    final Color cardColor = isDark ? _trustSurface : AppColors.white;
+    final Color cardBorder = isDark
+        ? _trustBlueBright.withValues(alpha: 0.22)
+        : AppColors.borderGrey;
+
     return Scaffold(
       backgroundColor: canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.saffron,
+        backgroundColor: isDark ? _trustSurface : AppColors.saffron,
         foregroundColor: AppColors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -174,8 +303,6 @@ class AuthShell extends StatelessWidget {
                 icon: const Icon(Icons.arrow_back_rounded),
               )
             : null,
-        // Respect the user's system text scale. Ellipsis keeps the title from
-        // pushing the back button out of the bar at very large scales.
         title: Text(
           title,
           maxLines: 1,
@@ -234,6 +361,79 @@ class AuthShell extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws the subtle architectural hairline borders and Trust Blue ambient glow.
+class _TrustGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.14)
+      ..strokeWidth = 1.0;
+
+    final rightGuideX = size.width * 0.84;
+    canvas.drawLine(
+      Offset(rightGuideX, 0),
+      Offset(rightGuideX, size.height),
+      linePaint,
+    );
+
+    final bottomGuideY = size.height * 0.88;
+    canvas.drawLine(
+      Offset(size.width * 0.44, bottomGuideY),
+      Offset(size.width, bottomGuideY),
+      linePaint,
+    );
+
+    final glowRect = Rect.fromCircle(
+      center: Offset(size.width * 0.72, size.height * 0.45),
+      radius: size.width * 0.32,
+    );
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          const Color(0xFF2563EB).withValues(alpha: 0.22),
+          const Color(0xFF071324).withValues(alpha: 0.0),
+        ],
+      ).createShader(glowRect);
+
+    canvas.drawCircle(
+      Offset(size.width * 0.72, size.height * 0.45),
+      size.width * 0.32,
+      glowPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _TrustTag extends StatelessWidget {
+  const _TrustTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF38BDF8).withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: const Color(0xFF38BDF8).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Color(0xFFBAE6FD),
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );

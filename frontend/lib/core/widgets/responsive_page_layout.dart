@@ -23,19 +23,20 @@ class ResponsivePageLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final bool isMobile = MediaQuery.sizeOf(context).width < 600;
 
     return Scaffold(
       backgroundColor: backgroundColor ?? scheme.surface,
-      appBar: showAppBar ? _buildAppBar(context) : null,
+      appBar: showAppBar ? (appBar ?? _buildAppBar(context)) : null,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: AppSizes.maxContentWidth),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xl,
-              AppSpacing.lg,
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              isMobile ? AppSpacing.md : AppSpacing.lg,
+              isMobile ? AppSpacing.md : AppSpacing.xl,
+              isMobile ? AppSpacing.md : AppSpacing.lg,
+              isMobile ? AppSpacing.md : AppSpacing.lg,
             ),
             child: child,
           ),
@@ -45,7 +46,7 @@ class ResponsivePageLayout extends StatelessWidget {
     );
   }
 
-  AppBar _buildAppBar(BuildContext context) {
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return AppBar(
       backgroundColor: theme.colorScheme.surface,
@@ -73,22 +74,33 @@ class ResponsiveGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final int columns = (constraints.maxWidth / minItemWidth).floor().clamp(
-          1,
-          6,
+        // Fallback to screen width if parent passes unbounded constraints (e.g. inside a Row)
+        final double rawWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+
+        // Guard against 0 or negative width during mobile viewport resize transitions
+        if (!rawWidth.isFinite || rawWidth <= 0) {
+          return const SizedBox.shrink();
+        }
+
+        final int columns = (rawWidth / minItemWidth).floor().clamp(1, 6);
+        final double totalSpacing = spacing * (columns - 1);
+        final double itemWidth = ((rawWidth - totalSpacing) / columns).clamp(
+          0.0,
+          rawWidth,
         );
+
         return Wrap(
           spacing: spacing,
           runSpacing: runSpacing,
           children: <Widget>[
             for (final child in children)
-              SizedBox(
-                width:
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns,
-                child: child,
-              ),
+              SizedBox(width: itemWidth, child: child),
           ],
         );
       },

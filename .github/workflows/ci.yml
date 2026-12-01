@@ -1,6 +1,9 @@
+# Workflow name displayed in the GitHub Actions UI
 name: CI
 
+# Triggers that start this CI pipeline
 on:
+  # Trigger automatically when commits are pushed to main, develop, or active work branches
   push:
     branches:
       - main
@@ -10,17 +13,20 @@ on:
       - "release/**"
       - "hotfix/**"
 
+  # Trigger automatically when a pull request targets main, develop, or release branches
   pull_request:
     branches:
       - main
       - develop
       - "release/**"
+    # Skip CI runs if only documentation/legal files were modified
     paths-ignore:
       - "README.md"
       - "LICENSE"
       - "CONTRIBUTING.md"
       - "docs/**"
 
+  # Allow manual execution from the GitHub Actions tab
   workflow_dispatch:
     inputs:
       ref:
@@ -28,9 +34,11 @@ on:
         required: false
         default: ""
 
+# Principle of least privilege: restrict default GITHUB_TOKEN to read-only repository contents
 permissions:
   contents: read
 
+# Cancel older in-progress CI runs on the same branch/PR when a new commit is pushed
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,28 +48,34 @@ jobs:
   # STAGE 1: PREFLIGHT & STATIC SECURITY
   # ==========================================
 
+  # Validates PR title and branch naming standards before running heavy builds
   pr-conventions:
     name: 1 · Preflight · PR Conventions
+    # Only run on pull requests (skipped on direct push or manual workflow_dispatch)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      # Check out repo without persisting git credentials for security
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Enforce Conventional Commits format (e.g., feat:, fix:, ci:) on the PR title
       - name: Check Conventional Commit title
         run: node .github/scripts/check-pr-title.mjs
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
 
+      # Enforce standardized branch naming rules (e.g., feature/*, hotfix/*)
       - name: Check branch name convention
         run: node .github/scripts/check-branch-name.mjs
         env:
           BRANCH_NAME: ${{ github.head_ref }}
 
+  # Checks newly added or updated packages in PRs against known vulnerability databases
   dependency-review:
     name: 1 · Preflight · Dependency Review
     if: github.event_name == 'pull_request'
@@ -77,11 +91,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Block PRs that introduce dependencies with High or Critical vulnerabilities
       - name: Review dependency changes
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
 
+  # Scans the repository for accidentally committed API keys, tokens, or passwords
   secret-scan:
     name: 1 · Security · Gitleaks
     runs-on: ubuntu-latest
@@ -93,6 +109,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Run Gitleaks in an isolated, offline container with read-only access to the workspace
       - name: Scan tracked files with Gitleaks
         shell: bash
         run: |
@@ -103,6 +120,7 @@ jobs:
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             dir --redact --no-banner --exit-code 1 .
 
+  # Static Application Security Testing (SAST) for JavaScript/TypeScript code vulnerabilities
   codeql:
     name: 1 · Security · CodeQL
     runs-on: ubuntu-latest
@@ -119,18 +137,21 @@ jobs:
         with:
           persist-credentials: false
 
+      # Configure CodeQL with extended security queries for JS/TS
       - name: Initialize CodeQL
         uses: github/codeql-action/init@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
         with:
           languages: javascript-typescript
           queries: security-extended
 
+      # Execute CodeQL scan and upload SARIF results to GitHub Security tab (skip upload on fork PRs)
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
         with:
           category: "/language:javascript-typescript"
           upload: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'never' || 'always' }}
 
+  # Supply-chain security check to ensure third-party Actions cannot be hijacked via mutable tags
   actions-hardening:
     name: 1 · Security · Actions Hardening
     runs-on: ubuntu-latest
@@ -142,6 +163,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail if any external workflow action uses a branch/version tag instead of a 40-char commit SHA
       - name: Verify workflow actions are pinned to full commit SHAs
         shell: bash
         run: |
@@ -158,10 +180,12 @@ jobs:
   # STAGE 2: BUILD & UNIT VALIDATION
   # ==========================================
 
+  # Installs, lints, tests, and compiles the Node.js/TypeScript backend
   backend:
     name: 2 · Build · Backend
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Wait for Stage 1 checks; allow PR-only checks to be 'skipped' on push/workflow_dispatch
     needs: [pr-conventions, dependency-review, secret-scan, codeql]
     if: >-
       ${{ !cancelled() &&
@@ -170,17 +194,20 @@ jobs:
       (needs.pr-conventions.result == 'success' || needs.pr-conventions.result == 'skipped') &&
       (needs.dependency-review.result == 'success' || needs.dependency-review.result == 'skipped') }}
 
+    # Run all shell commands inside the ./backend folder by default
     defaults:
       run:
         working-directory: backend
 
     steps:
+      # Fetch full git history (fetch-depth: 0) so Prettier can compare changed files against base commit
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
+      # Install Node.js 22 and cache npm dependencies using backend/package-lock.json
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -188,27 +215,34 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      # Deterministic dependency install without executing untrusted postinstall scripts
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      # Ensure code formatting matches Prettier rules
       - name: Verify Prettier formatting
         run: npm run format:check
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      # Check npm packages for known high/critical security advisories
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
+      # Run static code quality (ESLint) and TypeScript type checks
       - name: ESLint and TypeScript checks
         run: npm run lint
 
+      # Execute backend unit/integration tests and generate code coverage reports
       - name: Run tests with coverage
         run: npm run test:coverage
 
+      # Compile TypeScript source code into production JavaScript bundle
       - name: Build backend
         run: npm run build
 
+      # Save backend coverage report as an artifact for SonarQube and auditing
       - name: Upload backend coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -218,6 +252,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Formats, analyzes, tests, and builds the Flutter web frontend
   frontend:
     name: 2 · Build · Frontend
     runs-on: ubuntu-latest
@@ -230,6 +265,7 @@ jobs:
       (needs.pr-conventions.result == 'success' || needs.pr-conventions.result == 'skipped') &&
       (needs.dependency-review.result == 'success' || needs.dependency-review.result == 'skipped') }}
 
+    # Run all shell commands inside the ./frontend folder by default
     defaults:
       run:
         working-directory: frontend
@@ -240,6 +276,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Install Flutter SDK 3.47.8 and cache SDK/pub dependencies
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -247,24 +284,31 @@ jobs:
           flutter-version: "3.47.8"
           cache: true
 
+      # Install Dart/Flutter packages strictly matching pubspec.lock
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
+      # Fail if any Dart files are not formatted according to `dart format`
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed lib test tool integration_test
 
+      # Run Dart static analyzer (fails on errors/warnings, allows style infos)
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
 
+      # Run Flutter widget/unit tests and output lcov.info coverage data
       - name: Run tests with coverage
         run: flutter test --coverage
 
+      # Fail the build if overall Flutter test coverage drops below 62%
       - name: Enforce coverage threshold
         run: dart run tool/check_coverage.dart 62
 
+      # Compile the Flutter app into a release web bundle
       - name: Build Flutter web
         run: flutter build web --release
 
+      # Save frontend coverage report as a downloadable CI artifact
       - name: Upload frontend coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -278,6 +322,7 @@ jobs:
   # STAGE 3: QUALITY GATE & CONTAINER SECURITY
   # ==========================================
 
+  # Option A: CI-driven SonarQube scanner (runs only when SONAR_ANALYSIS_MODE=ci)
   sonarqube:
     name: 3 · Quality · SonarQube (CI Analysis)
     runs-on: ubuntu-latest
@@ -287,18 +332,21 @@ jobs:
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+    # Run only when CI mode is enabled and secrets are accessible (not an external fork PR)
     if: >-
       vars.SONAR_ANALYSIS_MODE == 'ci' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
+      # Fail fast if CI mode is enabled without configuring SONAR_TOKEN
       - name: Require Sonar token for CI analysis
         if: ${{ env.SONAR_TOKEN == '' }}
         run: |
           echo "::error::SONAR_TOKEN is required when SONAR_ANALYSIS_MODE=ci."
           exit 1
 
+      # Full git history is required by SonarQube for blame and new-code detection
       - name: Checkout repository
         if: ${{ env.SONAR_TOKEN != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -306,6 +354,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Download backend test coverage generated in Stage 2
       - name: Download backend coverage
         if: ${{ env.SONAR_TOKEN != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -313,6 +362,7 @@ jobs:
           name: backend-coverage
           path: backend/coverage
 
+      # Run SonarQube scan and block until the Quality Gate passes or fails
       - name: SonarQube analysis
         if: ${{ env.SONAR_TOKEN != '' }}
         uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
@@ -322,6 +372,7 @@ jobs:
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
 
+  # Option B: Default SonarCloud Automatic Analysis check (polls SonarCloud status via API)
   sonarqube-automatic:
     name: 3 · Quality · SonarQube Quality Gate
     runs-on: ubuntu-latest
@@ -336,6 +387,7 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
+      # Poll GitHub check-runs (up to 60s) or SonarCloud API to verify the Quality Gate passed
       - name: Verify SonarCloud quality gate
         shell: bash
         env:
@@ -394,6 +446,7 @@ jobs:
               ;;
           esac
 
+  # Scans both the repository filesystem and built backend Docker image for CVEs
   security-scan:
     name: 3 · Security · Trivy Image Scan
     runs-on: ubuntu-latest
@@ -410,9 +463,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # Enable Docker Buildx for layer caching and container image builds
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@6524bf65af31da8d45b59e8c27de4bd072b392f5 # v3.8.0
 
+      # Restore cached Docker layers to speed up image builds
       - name: Cache Docker layers
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
@@ -421,6 +476,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-buildx-
 
+      # Scan repository dependencies and config files for HIGH/CRITICAL vulnerabilities
       - name: Scan filesystem vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -432,6 +488,7 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: "1"
 
+      # Build the backend Docker image locally for vulnerability scanning
       - name: Build backend container for scanning
         uses: docker/build-push-action@32945a339266b759abcbdc89316275140b0fc960 # v6.8.0
         with:
@@ -441,11 +498,13 @@ jobs:
           cache-to: type=local,dest=/tmp/.buildx-cache-new
           load: true
 
+      # Rotate Buildx cache so old layers do not grow unbounded
       - name: Move Docker cache
         run: |
           rm -rf /tmp/.buildx-cache
           mv /tmp/.buildx-cache-new /tmp/.buildx-cache
 
+      # Scan the built backend container OS packages and libraries for HIGH/CRITICAL CVEs
       - name: Scan backend container image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -457,6 +516,7 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: "1"
 
+      # Upload Trivy filesystem report to GitHub Security tab even if scan fails
       - name: Upload Trivy filesystem results
         uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
         if: always()
@@ -464,6 +524,7 @@ jobs:
         with:
           sarif_file: trivy-filesystem-results.sarif
 
+      # Upload Trivy container image report to GitHub Security tab even if scan fails
       - name: Upload Trivy image results
         uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
         if: always()
@@ -475,6 +536,7 @@ jobs:
   # STAGE 4: INTEGRATION, PERFORMANCE & GATE
   # ==========================================
 
+  # Spins up the full containerized stack and runs browser-based Playwright E2E tests
   e2e:
     name: 4 · Integration · Playwright E2E
     runs-on: ubuntu-latest
@@ -492,9 +554,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # Build and launch frontend, backend, and database services via Docker Compose
       - name: Build and start the full stack
         run: docker compose up -d --build
 
+      # Poll frontend (port 8080) and backend health endpoint (port 3000) until ready (up to 7.5 min)
       - name: Wait for the stack to become healthy
         shell: bash
         run: |
@@ -512,6 +576,7 @@ jobs:
           docker compose logs --tail=200
           exit 1
 
+      # Set up Node.js 22 for running the Playwright test suite
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -519,14 +584,17 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
+      # Install Playwright test runner dependencies
       - name: Install E2E dependencies
         working-directory: e2e
         run: npm ci --ignore-scripts
 
+      # Download headless browser binaries and required OS dependencies
       - name: Install Playwright browsers
         working-directory: e2e
         run: ./node_modules/.bin/playwright install --with-deps
 
+      # Execute full end-to-end user journey tests against the live Docker stack
       - name: Run Playwright E2E tests
         working-directory: e2e
         env:
@@ -535,6 +603,7 @@ jobs:
           E2E_API_URL: http://localhost:3000
         run: npm test
 
+      # Upload Playwright HTML reports, screenshots, and traces for debugging failures
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -546,10 +615,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Clean up containers and volumes regardless of test outcome
       - name: Tear down the stack
         if: always()
         run: docker compose down -v
 
+  # Runs a load/latency smoke test against the backend API to enforce p95 response time SLA
   performance:
     name: 4 · Performance · API Latency
     runs-on: ubuntu-latest
@@ -578,6 +649,7 @@ jobs:
         working-directory: backend
         run: npm ci --ignore-scripts
 
+      # Simulate 50 concurrent users for 20s and fail if 95th-percentile latency exceeds 500ms
       - name: Run the API performance smoke test
         working-directory: backend
         env:
@@ -586,11 +658,13 @@ jobs:
           PERF_MAX_P95_MS: "500"
         run: npm run test:performance
 
+  # Final aggregator job used as a single required branch-protection status check
   ci-summary:
     name: 4 · Gate · CI Final Quality Gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
+    # Depends on every job across all 4 stages
     needs:
       - pr-conventions
       - dependency-review
@@ -605,9 +679,11 @@ jobs:
       - e2e
       - performance
 
+    # Always run even if upstream jobs fail or are skipped so a summary table is generated
     if: always()
 
     steps:
+      # Render a Markdown summary table in GitHub Actions and fail if any required job failed
       - name: Evaluate pipeline results
         shell: bash
         env:
@@ -646,6 +722,7 @@ jobs:
 
           failed=0
 
+          # Any result other than 'success' or 'skipped' (e.g., 'failure' or 'cancelled') fails the gate
           for result in \
             "$PR_CONVENTIONS" \
             "$DEPENDENCY_REVIEW" \

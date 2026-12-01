@@ -120,6 +120,9 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _load,
+            constraints: MediaQuery.of(context).size.width < 600
+                ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                : null,
           ),
         ],
       ),
@@ -381,7 +384,7 @@ class _UserRow extends StatelessWidget {
     );
   }
 
-  Widget _action() {
+  Widget _action(BuildContext context) {
     final isActive = user.status == 'active';
     return OutlinedButton(
       onPressed: busy ? null : onToggle,
@@ -391,6 +394,7 @@ class _UserRow extends StatelessWidget {
           color: isActive ? AppColors.persimmon : AppColors.malachite,
         ),
         padding: EdgeInsets.zero,
+        minimumSize: const Size(92, 44),
       ),
       child: busy
           ? const SizedBox(
@@ -414,7 +418,7 @@ class _UserRow extends StatelessWidget {
             Expanded(child: _info(context)),
             if (!user.isAdmin) ...<Widget>[
               const SizedBox(width: AppSpacing.sm),
-              SizedBox(width: 122, child: _action()),
+              SizedBox(width: 122, child: _action(context)),
             ],
           ],
         ),
@@ -435,7 +439,7 @@ class _UserRow extends StatelessWidget {
           ),
           if (!user.isAdmin) ...<Widget>[
             const SizedBox(height: AppSpacing.sm),
-            SizedBox(width: double.infinity, child: _action()),
+            SizedBox(width: double.infinity, child: _action(context)),
           ],
         ],
       ),

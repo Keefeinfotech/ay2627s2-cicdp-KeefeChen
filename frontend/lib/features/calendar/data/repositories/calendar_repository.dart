@@ -127,6 +127,87 @@ class CalendarRepository {
     return _createLocally(event);
   }
 
+  bool isTaskBacked(CalendarEvent event) =>
+      event.taskId != null || event.id.startsWith('task-');
+
+  bool isLocalOnly(CalendarEvent event) =>
+      event.id.startsWith('local-') || event.id.startsWith('moved-');
+
+  Future<CalendarWriteResult> updateEvent({
+    required CalendarEvent event,
+    String? token,
+  }) async {
+    if (isTaskBacked(event)) {
+      throw ApiException(
+        'Task-linked events are edited from Tasks.',
+        statusCode: 400,
+      );
+    }
+
+    if (isLocalOnly(event) || token == null || token.isEmpty) {
+      final updated = event.copyWith();
+      _localEvents[updated.id] = updated;
+      _movedEvents.remove(event.id);
+      return CalendarWriteResult(
+        event: updated,
+        warning: token == null || token.isEmpty
+            ? null
+            : 'Event updated on this device only.',
+      );
+    }
+
+    try {
+      final updated = await _api.updateEvent(token: token, event: event);
+      _localEvents[updated.id] = updated;
+      return CalendarWriteResult(event: updated, synced: true);
+    } on ApiException catch (err) {
+      if (err.isUnauthorized) {
+        final updated = event.copyWith();
+        _localEvents[updated.id] = updated;
+        return CalendarWriteResult(
+          event: updated,
+          warning: 'Session expired. The event was saved on this device only.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<CalendarWriteResult?> deleteEvent({
+    required CalendarEvent event,
+    String? token,
+  }) async {
+    if (isTaskBacked(event)) {
+      throw ApiException(
+        'Task-linked events are removed by updating the task.',
+        statusCode: 400,
+      );
+    }
+
+    _localEvents.remove(event.id);
+    _movedEvents.remove(event.id);
+    // Also remove any moved preview that references this event.
+    _movedEvents.removeWhere((_, moved) => moved.id == 'moved-${event.id}');
+
+    if (isLocalOnly(event) || token == null || token.isEmpty) {
+      return CalendarWriteResult(event: event, synced: false);
+    }
+
+    try {
+      await _api.deleteEvent(token: token, id: event.id);
+      return CalendarWriteResult(event: event, synced: true);
+    } on ApiException catch (err) {
+      if (err.isUnauthorized) {
+        return CalendarWriteResult(
+          event: event,
+          synced: false,
+          warning: 'Session expired. The event was removed on this device only.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<List<CalendarEvent>> checkConflicts({
     required DateTime startTime,
     required DateTime endTime,

@@ -22,6 +22,7 @@ abstract final class ApiEndpoints {
   static const String invitationAccept = '/api/invitations/accept';
   static const String calendar = '/api/calendar';
   static const String calendarConflicts = '/api/calendar/conflicts';
+  static String calendarById(String id) => '/api/calendar/$id';
 
   static const String authForgotPassword = '/api/auth/forgot-password';
 

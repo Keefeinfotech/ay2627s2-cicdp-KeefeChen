@@ -61,6 +61,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             tooltip: 'Refresh statistics',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _reload,
+            constraints: MediaQuery.of(context).size.width < 600
+                ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                : null,
           ),
         ],
       ),

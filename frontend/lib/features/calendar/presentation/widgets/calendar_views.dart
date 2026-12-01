@@ -486,7 +486,8 @@ class _WeekColumn extends StatelessWidget {
                 tooltip: 'Add event on ${_weekdayShort[day.date.weekday - 1]}',
                 onPressed: onCreate,
                 icon: const Icon(Icons.add_rounded, size: AppSizes.iconMd),
-                visualDensity: VisualDensity.compact,
+                // Keep a 44px touch target even when the week column is narrow.
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
             ),
           ],
@@ -946,21 +947,25 @@ class _DayMarkButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(6),
           child: Container(
-            width: 18,
-            height: 18,
-            decoration: BoxDecoration(
-              color: mark.isMarked
-                  ? color.withValues(alpha: 0.20)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: color.withValues(alpha: mark.isMarked ? 1 : 0.5),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(13),
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: mark.isMarked
+                    ? color.withValues(alpha: 0.20)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(
+                  color: color.withValues(alpha: mark.isMarked ? 1 : 0.5),
+                ),
               ),
-            ),
-            child: Icon(
-              mark.icon,
-              size: 11,
-              color: color.withValues(alpha: mark.isMarked ? 1 : 0.7),
+              child: Icon(
+                mark.icon,
+                size: 11,
+                color: color.withValues(alpha: mark.isMarked ? 1 : 0.7),
+              ),
             ),
           ),
         ),

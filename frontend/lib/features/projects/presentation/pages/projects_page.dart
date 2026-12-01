@@ -311,6 +311,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
+            minimumSize: const Size(44, 44),
           ),
         );
     return Wrap(

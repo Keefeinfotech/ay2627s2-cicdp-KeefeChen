@@ -21,8 +21,14 @@ import 'package:frontend/features/task_management/data/repositories/task_managem
 import 'package:frontend/features/task_management/presentation/widgets/quick_add_task_sheet.dart';
 import 'package:frontend/features/task_management/presentation/widgets/task_breakdown_sheet.dart';
 
+enum _BoardStage { todo, inProgress, done }
+
+enum _TaskSort { dueDate, priority, title }
+
+enum _TaskGrouping { status, priority, course }
+
 /// Full task-management surface with natural-language quick add, filtering,
-/// swipe actions and AI-assisted breakdowns.
+/// interactive drag-and-drop Kanban board, grouped table, and AI breakdowns.
 class TaskManagementPage extends StatefulWidget {
   const TaskManagementPage({super.key, required this.ownerId, this.store});
 
@@ -34,11 +40,16 @@ class TaskManagementPage extends StatefulWidget {
 }
 
 class _TaskManagementPageState extends State<TaskManagementPage> {
+  static const String _inProgressTag = 'in_progress';
+
   final TextEditingController _search = TextEditingController();
   late final TaskStore _store;
   late final bool _ownsStore;
   late final TaskManagementRepository _repository;
+
   String _view = 'table';
+  _TaskSort _sortBy = _TaskSort.dueDate;
+  _TaskGrouping _groupBy = _TaskGrouping.status;
   final Set<String> _collapsed = <String>{};
 
   @override
@@ -73,18 +84,101 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     AppSnackBar.show(context, message, type: type, action: action);
   }
 
-  Future<void> _quickAdd() async {
+  bool _isInProgress(Task task) {
+    return !task.isCompleted &&
+        task.tags.any((t) => t.toLowerCase() == _inProgressTag);
+  }
+
+  _BoardStage _stageFor(Task task) {
+    if (task.isCompleted) return _BoardStage.done;
+    if (_isInProgress(task)) return _BoardStage.inProgress;
+    return _BoardStage.todo;
+  }
+
+  Future<void> _moveTaskToStage(Task task, _BoardStage targetStage) async {
+    final currentStage = _stageFor(task);
+    if (currentStage == targetStage) return;
+
+    final updatedTags = task.tags
+        .where((t) => t.toLowerCase() != _inProgressTag)
+        .toList(growable: true);
+
+    if (targetStage == _BoardStage.inProgress) {
+      updatedTags.add(_inProgressTag);
+    }
+
+    if (targetStage == _BoardStage.inProgress ||
+        currentStage == _BoardStage.inProgress) {
+      final saved = await _store.updateTask(
+        task.id,
+        TaskDraft(
+          title: task.title,
+          notes: task.notes,
+          course: task.course,
+          priority: task.priority,
+          dueDate: task.dueDate,
+          reminderAt: task.reminderAt,
+          tags: updatedTags,
+        ),
+      );
+      if (!saved && mounted) {
+        _showSnack(
+          _store.error ?? 'Could not move task.',
+          type: AppSnackType.error,
+        );
+        return;
+      }
+    }
+
+    final shouldBeCompleted = targetStage == _BoardStage.done;
+    if (task.isCompleted != shouldBeCompleted) {
+      final toggled = await _store.toggleCompletion(task.id);
+      if (!toggled && mounted) {
+        _showSnack(
+          _store.error ?? 'Could not update task status.',
+          type: AppSnackType.error,
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    final label = switch (targetStage) {
+      _BoardStage.todo => 'To do',
+      _BoardStage.inProgress => 'In Progress',
+      _BoardStage.done => 'Done',
+    };
+    _showSnack('Moved "${task.title}" to $label.', type: AppSnackType.success);
+  }
+
+  Future<void> _quickAdd({_BoardStage? initialStage}) async {
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => QuickAddTaskSheet(
         projects: _repository.projects,
-        onSubmit: _store.addTask,
+        onSubmit: (draft) async {
+          if (initialStage == _BoardStage.inProgress) {
+            final tags = <String>{...draft.tags, _inProgressTag}.toList();
+            return _store.addTask(
+              TaskDraft(
+                title: draft.title,
+                notes: draft.notes,
+                course: draft.course,
+                priority: draft.priority,
+                dueDate: draft.dueDate,
+                reminderAt: draft.reminderAt,
+                tags: tags,
+              ),
+            );
+          }
+          return _store.addTask(draft);
+        },
       ),
     );
     if (!mounted || created != true) return;
-    _showSnack('Task created from quick add.', type: AppSnackType.success);
+    _showSnack('Task created.', type: AppSnackType.success);
   }
 
   Future<void> _edit(Task task) async {
@@ -222,10 +316,12 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
               onRefresh: _store.load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                 children: <Widget>[
+                  _buildHeader(context),
+                  const SizedBox(height: 14),
                   _buildViewSwitcher(context),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   _buildActionToolbar(context),
                   const SizedBox(height: 16),
                   if (_store.isLoading && !_store.hasLoaded)
@@ -243,8 +339,10 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
                         onRetry: _store.retry,
                       ),
                     )
-                  else if (_view != 'table')
-                    _buildAltViewPlaceholder(context)
+                  else if (_view == 'board')
+                    _buildBoardView(context)
+                  else if (_view == 'calendar')
+                    _buildCalendarView(context)
                   else
                     ..._buildGroupedTasks(context),
                 ],
@@ -256,43 +354,98 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     );
   }
 
+  Widget _buildHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Tasks',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Organise coursework across list, interactive board, and calendar views.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        AppButton(
+          label: 'New task',
+          icon: Icons.add_rounded,
+          onPressed: _quickAdd,
+        ),
+      ],
+    );
+  }
+
   Widget _buildViewSwitcher(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
-    Widget chip(String id, String label, IconData icon) {
+    final border = isDark ? Ds.borderDark : scheme.outlineVariant;
+
+    Widget tab(String id, String label, IconData icon) {
       final sel = _view == id;
-      return ChoiceChip(
-        showCheckmark: false,
-        avatar: Icon(
-          icon,
-          size: 16,
-          color: sel ? scheme.primary : scheme.onSurfaceVariant,
+      return InkWell(
+        onTap: () => setState(() => _view = id),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: sel ? scheme.primary : Colors.transparent,
+                width: 2.2,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                icon,
+                size: 16,
+                color: sel ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                  color: sel ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
-        label: Text(label),
-        selected: sel,
-        onSelected: (_) => setState(() => _view = id),
-        selectedColor: scheme.primary.withValues(alpha: 0.12),
-        side: BorderSide(
-          color: sel
-              ? scheme.primary.withValues(alpha: 0.4)
-              : (isDark ? Ds.borderDark : scheme.outlineVariant),
-        ),
-        labelStyle: TextStyle(
-          fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
-          color: sel ? scheme.primary : scheme.onSurfaceVariant,
-        ),
-        backgroundColor: isDark ? Ds.surfaceDark : scheme.surface,
       );
     }
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        chip('table', 'Main Table', Icons.table_rows_rounded),
-        chip('board', 'Board', Icons.view_kanban_outlined),
-        chip('calendar', 'Calendar', Icons.calendar_month_outlined),
-      ],
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: border)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          tab('board', 'Board', Icons.view_kanban_outlined),
+          tab('table', 'List', Icons.format_list_bulleted_rounded),
+          tab('calendar', 'Calendar', Icons.calendar_month_outlined),
+        ],
+      ),
     );
   }
 
@@ -300,18 +453,14 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final border = isDark ? Ds.borderDark : scheme.outlineVariant;
+
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        AppButton(
-          label: 'New task',
-          icon: Icons.add_rounded,
-          onPressed: _quickAdd,
-        ),
         SizedBox(
-          width: 220,
+          width: 230,
           height: AppSizes.buttonHeight,
           child: TextField(
             controller: _search,
@@ -320,7 +469,7 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
               setState(() {});
             },
             decoration: InputDecoration(
-              hintText: 'Search',
+              hintText: 'Search tasks...',
               prefixIcon: const Icon(Icons.search_rounded, size: 18),
               isDense: true,
               filled: true,
@@ -343,11 +492,60 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
         _ghostBtn(
           context,
           Icons.filter_list_rounded,
-          'Filter',
+          _store.filter == TaskFilter.all ? 'Filter' : 'Filtered',
           () => _showFilterSheet(context),
         ),
-        _ghostBtn(context, Icons.swap_vert_rounded, 'Sort', () {}),
-        _ghostBtn(context, Icons.layers_outlined, 'Group by', () {}),
+        PopupMenuButton<_TaskSort>(
+          tooltip: 'Sort tasks',
+          onSelected: (value) => setState(() => _sortBy = value),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: _TaskSort.dueDate,
+              child: Text('Sort by Due Date'),
+            ),
+            PopupMenuItem(
+              value: _TaskSort.priority,
+              child: Text('Sort by Priority'),
+            ),
+            PopupMenuItem(
+              value: _TaskSort.title,
+              child: Text('Sort Alphabetically'),
+            ),
+          ],
+          child: _ghostChip(context, Icons.swap_vert_rounded, switch (_sortBy) {
+            _TaskSort.dueDate => 'Sort: Due date',
+            _TaskSort.priority => 'Sort: Priority',
+            _TaskSort.title => 'Sort: Name',
+          }),
+        ),
+        if (_view == 'table')
+          PopupMenuButton<_TaskGrouping>(
+            tooltip: 'Group tasks',
+            onSelected: (value) => setState(() => _groupBy = value),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: _TaskGrouping.status,
+                child: Text('Group by Status'),
+              ),
+              PopupMenuItem(
+                value: _TaskGrouping.priority,
+                child: Text('Group by Priority'),
+              ),
+              PopupMenuItem(
+                value: _TaskGrouping.course,
+                child: Text('Group by Course'),
+              ),
+            ],
+            child: _ghostChip(
+              context,
+              Icons.layers_outlined,
+              switch (_groupBy) {
+                _TaskGrouping.status => 'Group: Status',
+                _TaskGrouping.priority => 'Group: Priority',
+                _TaskGrouping.course => 'Group: Course',
+              },
+            ),
+          ),
         if (_store.query.isNotEmpty ||
             _store.filter != TaskFilter.all ||
             _store.tagFilter != null)
@@ -360,6 +558,35 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
             child: const Text('Clear'),
           ),
       ],
+    );
+  }
+
+  Widget _ghostChip(BuildContext context, IconData icon, String label) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final border = isDark ? Ds.borderDark : scheme.outlineVariant;
+    return Container(
+      height: AppSizes.buttonHeight,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: isDark ? Ds.surfaceDark : scheme.surface,
+        borderRadius: BorderRadius.circular(Ds.rMd),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: AppSizes.iconMd, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.w500,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -379,7 +606,7 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
       style: OutlinedButton.styleFrom(
         foregroundColor: scheme.onSurfaceVariant,
         side: BorderSide(color: border),
-        minimumSize: const Size.fromHeight(AppSizes.buttonHeight),
+        minimumSize: const Size(0, AppSizes.buttonHeight),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Ds.rMd),
@@ -442,174 +669,458 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     );
   }
 
-  Widget _buildAltViewPlaceholder(BuildContext context) {
-    return _view == 'board'
-        ? _buildBoardView(context)
-        : _buildCalendarView(context);
+  List<Task> _sortedVisibleTasks() {
+    final list = _store.visibleTasks.toList();
+    list.sort((a, b) {
+      switch (_sortBy) {
+        case _TaskSort.dueDate:
+          if (a.dueDate == null && b.dueDate == null) return 0;
+          if (a.dueDate == null) return 1;
+          if (b.dueDate == null) return -1;
+          return a.dueDate!.compareTo(b.dueDate!);
+        case _TaskSort.priority:
+          return b.priority.index.compareTo(a.priority.index);
+        case _TaskSort.title:
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }
+    });
+    return list;
   }
 
-  List<Task> _sortedVisibleTasks() => _store.visibleTasks.toList();
-
   Widget _buildBoardView(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final tasks = _sortedVisibleTasks();
-    final todo = tasks.where((t) => !t.isCompleted && !t.isOverdue).toList();
-    final overdue = tasks.where((t) => !t.isCompleted && t.isOverdue).toList();
-    final done = tasks.where((t) => t.isCompleted).toList();
+    final todo = tasks.where((t) => _stageFor(t) == _BoardStage.todo).toList();
+    final inProgress = tasks
+        .where((t) => _stageFor(t) == _BoardStage.inProgress)
+        .toList();
+    final done = tasks.where((t) => _stageFor(t) == _BoardStage.done).toList();
 
-    Widget column(String title, Color accent, List<Task> items) {
-      return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w700, color: accent),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${items.length}',
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: accent, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+        final columnWidth = isWide ? (constraints.maxWidth - 24) / 3 : 300.0;
+
+        final columns = <Widget>[
+          SizedBox(
+            width: columnWidth,
+            child: _buildKanbanColumn(
+              context,
+              stage: _BoardStage.todo,
+              title: 'To do',
+              dotColor: const Color(0xFFF59E0B),
+              badgeColor: const Color(0xFF4F46E5),
+              items: todo,
             ),
-            const SizedBox(height: 8),
-            if (items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  'Nothing here',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              )
-            else
-              for (final task in items) _boardCard(context, task),
-          ],
-        ),
-      );
-    }
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: columnWidth,
+            child: _buildKanbanColumn(
+              context,
+              stage: _BoardStage.inProgress,
+              title: 'In Progress',
+              dotColor: const Color(0xFF3B82F6),
+              badgeColor: const Color(0xFF4F46E5),
+              items: inProgress,
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: columnWidth,
+            child: _buildKanbanColumn(
+              context,
+              stage: _BoardStage.done,
+              title: 'Done',
+              dotColor: const Color(0xFFEC4899),
+              badgeColor: const Color(0xFF4F46E5),
+              items: done,
+            ),
+          ),
+        ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(width: 280, child: column('To do', scheme.primary, todo)),
-          SizedBox(width: 280, child: column('Overdue', scheme.error, overdue)),
-          SizedBox(width: 280, child: column('Done', scheme.tertiary, done)),
-        ],
-      ),
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: columns,
+          );
+        }
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: columns,
+          ),
+        );
+      },
     );
   }
 
-  Widget _boardCard(BuildContext context, Task task) {
+  Widget _buildKanbanColumn(
+    BuildContext context, {
+    required _BoardStage stage,
+    required String title,
+    required Color dotColor,
+    required Color badgeColor,
+    required List<Task> items,
+  }) {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+    final isDark = scheme.brightness == Brightness.dark;
+    final columnBg = isDark
+        ? const Color(0xFF12161F)
+        : scheme.surfaceContainerLow.withValues(alpha: 0.75);
+    final border = isDark ? Ds.borderDark : scheme.outlineVariant;
+
+    return DragTarget<Task>(
+      onWillAcceptWithDetails: (details) => _stageFor(details.data) != stage,
+      onAcceptWithDetails: (details) => _moveTaskToStage(details.data, stage),
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isHovered
+                ? scheme.primary.withValues(alpha: isDark ? 0.14 : 0.08)
+                : columnBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isHovered ? scheme.primary : border,
+              width: isHovered ? 1.8 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeColor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${items.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Add to $title',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.add_rounded,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    onPressed: () => _quickAdd(initialStage: stage),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (items.isEmpty)
+                Container(
+                  height: 92,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isHovered
+                          ? scheme.primary
+                          : border.withValues(alpha: 0.7),
+                      style: BorderStyle.solid,
+                    ),
+                  ),
+                  child: Text(
+                    isHovered ? 'Drop task here' : 'Drag a task here',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isHovered
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      fontWeight: isHovered ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                )
+              else
+                for (final task in items)
+                  _draggableBoardCard(context, task, stage),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _draggableBoardCard(
+    BuildContext context,
+    Task task,
+    _BoardStage stage,
+  ) {
+    final card = _boardCard(context, task, stage);
+    return Draggable<Task>(
+      data: task,
+      feedback: Material(
+        color: Colors.transparent,
+        child: SizedBox(width: 280, child: Opacity(opacity: 0.92, child: card)),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: card),
+      child: card,
+    );
+  }
+
+  Widget _boardCard(BuildContext context, Task task, _BoardStage stage) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF181E29) : scheme.surface;
+    final border = isDark ? Ds.borderDark : scheme.outlineVariant;
+
+    final (String pillLabel, Color pillColor) = switch (stage) {
+      _BoardStage.todo => (
+        task.isOverdue ? 'Overdue' : 'Not Started',
+        task.isOverdue ? const Color(0xFFEF4444) : const Color(0xFF4F46E5),
+      ),
+      _BoardStage.inProgress => ('In Progress', const Color(0xFFF59E0B)),
+      _BoardStage.done => ('Complete', const Color(0xFF10B981)),
+    };
+
+    final (String prioLabel, Color prioColor) = switch (task.priority) {
+      TaskPriority.low => ('Low', const Color(0xFF3B82F6)),
+      TaskPriority.medium => ('Medium', const Color(0xFFF59E0B)),
+      TaskPriority.high => ('High', const Color(0xFFEF4444)),
+    };
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => _edit(task),
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Checkbox(
-                    value: task.isCompleted,
-                    onChanged: (_) => _toggle(task),
-                    visualDensity: VisualDensity.compact,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pillColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: pillColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          pillLabel,
+                          style: TextStyle(
+                            color: pillColor,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  Expanded(
-                    child: Text(
-                      task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        decoration: task.isCompleted
-                            ? TextDecoration.lineThrough
-                            : null,
+                  const Spacer(),
+                  PopupMenuButton<String>(
+                    tooltip: 'Card actions',
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    onSelected: (value) {
+                      if (value == 'todo') {
+                        _moveTaskToStage(task, _BoardStage.todo);
+                      } else if (value == 'progress') {
+                        _moveTaskToStage(task, _BoardStage.inProgress);
+                      } else if (value == 'done') {
+                        _moveTaskToStage(task, _BoardStage.done);
+                      } else if (value == 'breakdown') {
+                        _breakDown(task);
+                      } else if (value == 'edit') {
+                        _edit(task);
+                      } else if (value == 'delete') {
+                        _confirmDelete(task);
+                      }
+                    },
+                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                      if (stage != _BoardStage.todo)
+                        const PopupMenuItem(
+                          value: 'todo',
+                          child: Text('Move to To do'),
+                        ),
+                      if (stage != _BoardStage.inProgress)
+                        const PopupMenuItem(
+                          value: 'progress',
+                          child: Text('Move to In Progress'),
+                        ),
+                      if (stage != _BoardStage.done)
+                        const PopupMenuItem(
+                          value: 'done',
+                          child: Text('Move to Done'),
+                        ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                        value: 'breakdown',
+                        child: Text('Break down with AI'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit task'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                task.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  decoration: task.isCompleted
+                      ? TextDecoration.lineThrough
+                      : null,
+                ),
+              ),
+              if (task.notes.trim().isNotEmpty) ...<Widget>[
+                const SizedBox(height: 4),
+                Text(
+                  task.notes.trim(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (task.course.trim().isNotEmpty) ...<Widget>[
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.folder_outlined,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        task.course.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: <Widget>[
-                  _miniBadge(
-                    context,
-                    task.priority.label,
-                    scheme.onSurfaceVariant,
-                  ),
-                  if (task.dueDate != null)
-                    _miniBadge(
-                      context,
-                      formatTaskDate(task.dueDate!),
-                      task.isOverdue ? scheme.error : scheme.onSurfaceVariant,
-                    ),
-                ],
-              ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
-                  IconButton(
-                    tooltip: 'Break into steps',
-                    icon: const Icon(Icons.account_tree_outlined, size: 18),
-                    onPressed: () => _breakDown(task),
+                  Icon(
+                    Icons.flag_outlined,
+                    size: 14,
+                    color: task.isOverdue
+                        ? scheme.error
+                        : scheme.onSurfaceVariant,
                   ),
-                  IconButton(
-                    tooltip: 'Edit',
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    onPressed: () => _edit(task),
+                  const SizedBox(width: 5),
+                  Text(
+                    task.dueDate == null
+                        ? 'No date'
+                        : formatTaskDate(task.dueDate!),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: task.isOverdue
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: prioColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      prioLabel,
+                      style: TextStyle(
+                        color: prioColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _miniBadge(BuildContext context, String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -713,7 +1224,7 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
   }
 
   List<Widget> _buildGroupedTasks(BuildContext context) {
-    final tasks = _store.visibleTasks.toList();
+    final tasks = _sortedVisibleTasks();
     if (_store.tasks.isEmpty) {
       return [
         Container(
@@ -767,39 +1278,59 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
       ];
     }
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final soon = today.add(const Duration(days: 2));
-    final groups = <String, List<Task>>{
-      'Today / Due Soon': [],
-      'Upcoming': [],
-      'Completed': [],
-    };
-    for (final t in tasks) {
-      if (t.isCompleted) {
-        groups['Completed']!.add(t);
-        continue;
-      }
-      final d = t.dueDate;
-      if (d != null) {
-        final dd = DateTime(d.year, d.month, d.day);
-        if (!dd.isAfter(soon)) {
-          groups['Today / Due Soon']!.add(t);
-          continue;
+    final groups = <String, List<Task>>{};
+    final colors = <String, Color>{};
+
+    if (_groupBy == _TaskGrouping.status) {
+      groups['Pending'] = <Task>[];
+      groups['In Progress'] = <Task>[];
+      groups['Completed'] = <Task>[];
+      colors['Pending'] = Ds.trustBlue;
+      colors['In Progress'] = Ds.warningAmber;
+      colors['Completed'] = Ds.accentGreen;
+
+      for (final t in tasks) {
+        switch (_stageFor(t)) {
+          case _BoardStage.todo:
+            groups['Pending']!.add(t);
+          case _BoardStage.inProgress:
+            groups['In Progress']!.add(t);
+          case _BoardStage.done:
+            groups['Completed']!.add(t);
         }
       }
-      groups['Upcoming']!.add(t);
+    } else if (_groupBy == _TaskGrouping.priority) {
+      groups['High Priority'] = <Task>[];
+      groups['Medium Priority'] = <Task>[];
+      groups['Low Priority'] = <Task>[];
+      colors['High Priority'] = Ds.dangerRed;
+      colors['Medium Priority'] = Ds.warningAmber;
+      colors['Low Priority'] = Ds.trustBlue;
+
+      for (final t in tasks) {
+        switch (t.priority) {
+          case TaskPriority.high:
+            groups['High Priority']!.add(t);
+          case TaskPriority.medium:
+            groups['Medium Priority']!.add(t);
+          case TaskPriority.low:
+            groups['Low Priority']!.add(t);
+        }
+      }
+    } else {
+      for (final t in tasks) {
+        final key = t.course.trim().isEmpty ? 'General' : t.course.trim();
+        (groups[key] ??= <Task>[]).add(t);
+        colors[key] = Ds.trustBlue;
+      }
     }
-    final colors = <String, Color>{
-      'Today / Due Soon': Ds.warningAmber,
-      'Upcoming': Ds.trustBlue,
-      'Completed': Ds.accentGreen,
-    };
 
     final out = <Widget>[];
     groups.forEach((name, items) {
       if (items.isEmpty) return;
-      out.add(_buildTaskGroup(context, name, colors[name]!, items));
+      out.add(
+        _buildTaskGroup(context, name, colors[name] ?? Ds.trustBlue, items),
+      );
       out.add(const SizedBox(height: 16));
     });
     return out;
@@ -956,16 +1487,85 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     );
   }
 
+  Widget _taskRow(BuildContext context, Task task) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    final overdue = task.isOverdue;
+    final statusColor = _taskStatusColor(task, isDark);
+
+    return InkWell(
+      onTap: () => _edit(task),
+      child: _TaskTableGridRow(
+        leading: SizedBox(
+          width: AppSizes.touchTarget,
+          height: AppSizes.touchTarget,
+          child: Checkbox(
+            value: task.isCompleted,
+            onChanged: (_) => _toggle(task),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        name: Text(
+          task.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+            decoration: task.isCompleted ? TextDecoration.lineThrough : null,
+            color: task.isCompleted
+                ? scheme.onSurfaceVariant
+                : scheme.onSurface,
+          ),
+        ),
+        project: Text(
+          task.course.isEmpty ? '—' : task.course,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Ds.small.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        status: Align(
+          alignment: Alignment.centerLeft,
+          child: StatusBadge(
+            label: _taskStatusLabel(task),
+            color: _taskStatusFillColor(task),
+            icon: _taskStatusIcon(task),
+            filled: true,
+          ),
+        ),
+        priority: Align(
+          alignment: Alignment.centerLeft,
+          child: PriorityBadge.task(
+            label: task.priority.label,
+            color: _taskPriorityColor(task.priority, isDark),
+          ),
+        ),
+        due: Text(
+          task.dueDate == null ? '—' : _fmtDate(task.dueDate!),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Ds.captionStrong.copyWith(
+            color: overdue ? statusColor : scheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        actions: _taskMenu(context, task),
+      ),
+    );
+  }
+
   String _taskStatusLabel(Task task) {
     if (task.isCompleted) return 'Done';
     if (task.isOverdue) return 'Overdue';
-    return 'Working on it';
+    if (_isInProgress(task)) return 'In Progress';
+    return 'To do';
   }
 
   IconData _taskStatusIcon(Task task) {
     if (task.isCompleted) return Icons.check_circle_outline_rounded;
     if (task.isOverdue) return Icons.warning_amber_rounded;
-    return Icons.schedule_rounded;
+    if (_isInProgress(task)) return Icons.timelapse_rounded;
+    return Icons.radio_button_unchecked_rounded;
   }
 
   Color _taskStatusColor(Task task, bool isDark) {
@@ -975,14 +1575,16 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     if (task.isOverdue) {
       return isDark ? Ds.dangerOnDark : Ds.dangerRed;
     }
+    if (_isInProgress(task)) {
+      return isDark ? Ds.warningOnDark : Ds.warningAmber;
+    }
     return isDark ? Ds.primaryOnDark : Ds.trustBlue;
   }
 
-  /// Solid, high-contrast fill for status pills. On-dark accents are reserved
-  /// for text on dark surfaces; a filled pill always carries crisp white text.
   Color _taskStatusFillColor(Task task) {
     if (task.isCompleted) return Ds.accentGreen;
     if (task.isOverdue) return Ds.dangerRed;
+    if (_isInProgress(task)) return Ds.warningAmber;
     return Ds.trustBlue;
   }
 
@@ -994,8 +1596,6 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     };
   }
 
-  /// Compact metadata cell with a leading icon so values read as structured
-  /// data rather than unstyled text floating beside the badges.
   Widget _metaText(
     BuildContext context, {
     required IconData icon,
@@ -1025,6 +1625,7 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
 
   Widget _taskMenu(BuildContext context, Task task) {
     final scheme = Theme.of(context).colorScheme;
+    final stage = _stageFor(task);
     return PopupMenuButton<String>(
       iconSize: AppSizes.iconMd,
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -1033,11 +1634,20 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
         if (v == 'edit') _edit(task);
         if (v == 'delete') _confirmDelete(task);
         if (v == 'breakdown') _breakDown(task);
+        if (v == 'progress') _moveTaskToStage(task, _BoardStage.inProgress);
+        if (v == 'todo') _moveTaskToStage(task, _BoardStage.todo);
       },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'edit', child: Text('Edit')),
-        PopupMenuItem(value: 'breakdown', child: Text('Break down')),
-        PopupMenuItem(value: 'delete', child: Text('Delete')),
+      itemBuilder: (_) => [
+        if (stage != _BoardStage.inProgress)
+          const PopupMenuItem(
+            value: 'progress',
+            child: Text('Move to In Progress'),
+          ),
+        if (stage != _BoardStage.todo)
+          const PopupMenuItem(value: 'todo', child: Text('Move to To do')),
+        const PopupMenuItem(value: 'edit', child: Text('Edit')),
+        const PopupMenuItem(value: 'breakdown', child: Text('Break down')),
+        const PopupMenuItem(value: 'delete', child: Text('Delete')),
       ],
     );
   }
@@ -1131,73 +1741,6 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
     );
   }
 
-  Widget _taskRow(BuildContext context, Task task) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
-    final overdue = task.isOverdue;
-    final statusColor = _taskStatusColor(task, isDark);
-
-    return InkWell(
-      onTap: () => _edit(task),
-      child: _TaskTableGridRow(
-        leading: SizedBox(
-          width: AppSizes.touchTarget,
-          height: AppSizes.touchTarget,
-          child: Checkbox(
-            value: task.isCompleted,
-            onChanged: (_) => _toggle(task),
-            side: BorderSide(color: scheme.outlineVariant),
-          ),
-        ),
-        name: Text(
-          task.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-            decoration: task.isCompleted ? TextDecoration.lineThrough : null,
-            color: task.isCompleted
-                ? scheme.onSurfaceVariant
-                : scheme.onSurface,
-          ),
-        ),
-        project: Text(
-          task.course.isEmpty ? '—' : task.course,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Ds.small.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        status: Align(
-          alignment: Alignment.centerLeft,
-          child: StatusBadge(
-            label: _taskStatusLabel(task),
-            color: _taskStatusFillColor(task),
-            icon: _taskStatusIcon(task),
-            filled: true,
-          ),
-        ),
-        priority: Align(
-          alignment: Alignment.centerLeft,
-          child: PriorityBadge.task(
-            label: task.priority.label,
-            color: _taskPriorityColor(task.priority, isDark),
-          ),
-        ),
-        due: Text(
-          task.dueDate == null ? '—' : _fmtDate(task.dueDate!),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Ds.captionStrong.copyWith(
-            color: overdue ? statusColor : scheme.onSurfaceVariant,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        actions: _taskMenu(context, task),
-      ),
-    );
-  }
-
   String _fmtDate(DateTime d) {
     const m = [
       'Jan',
@@ -1217,9 +1760,6 @@ class _TaskManagementPageState extends State<TaskManagementPage> {
   }
 }
 
-/// Single source of truth for the task table's column geometry. The header and
-/// every data row are rendered by [_TaskTableGridRow], so widths and gaps can
-/// never drift apart.
 abstract final class _TaskTableLayout {
   static const double rail = 4;
   static const double horizontalPadding = 14;
@@ -1242,8 +1782,6 @@ abstract final class _TaskTableLayout {
   static const double compactBreakpoint = 700;
 }
 
-/// One row of the task table. Passing the same structure for the header and the
-/// data rows guarantees identical column starts and widths.
 class _TaskTableGridRow extends StatelessWidget {
   const _TaskTableGridRow({
     required this.name,
@@ -1335,3 +1873,4 @@ class _TaskTableScrollerState extends State<_TaskTableScroller> {
     );
   }
 }
+
