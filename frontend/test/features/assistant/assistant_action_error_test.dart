@@ -7,8 +7,6 @@ import 'package:frontend/features/home/data/task_repository.dart';
 import 'package:frontend/features/home/data/task_store.dart';
 import 'package:frontend/features/home/models/task.dart';
 
-import '../../helpers.dart';
-
 /// Store that fails on every add, simulating a local-storage outage.
 class _FailingStore extends TaskStore {
   _FailingStore()
