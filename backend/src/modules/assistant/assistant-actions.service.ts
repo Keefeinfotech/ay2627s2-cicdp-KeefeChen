@@ -1207,7 +1207,10 @@ const diffSnapshots = (
 const normalizeForCompare = (v: unknown): string => {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return v.toISOString();
-  if (Array.isArray(v)) return [...v].sort().join("");
+  if (Array.isArray(v))
+  return [...v]
+    .sort((a, b) => String(a).localeCompare(String(b)))
+    .join("");
   return String(v);
 };
 
