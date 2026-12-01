@@ -104,8 +104,24 @@ export interface DateContext {
 const normalizeSpace = (value: string): string =>
   value.replace(/\s+/g, " ").trim();
 
-const stripTrailingPunctuation = (value: string): string =>
-  value.replace(/[.!?,;:\s]+$/g, "").trim();
+const stripTrailingPunctuation = (value: string): string => {
+  // Trim trailing whitespace and punctuation without a polynomial regex.
+  // (A character class combining `\\s` with `$` can exhibit catastrophic
+  // backtracking on long runs of whitespace under CodeQL's analysis.)
+  let end = value.length;
+  while (end > 0) {
+    const ch = value.charCodeAt(end - 1);
+    if (
+      ch === 32 || ch === 9 || ch === 10 || ch === 13 || ch === 12 || ch === 11 ||
+      ch === 46 || ch === 33 || ch === 63 || ch === 44 || ch === 59 || ch === 58
+    ) {
+      end -= 1;
+    } else {
+      break;
+    }
+  }
+  return value.slice(0, end).trim();
+};
 
 /** Lower-case, collapsed-whitespace, punctuation-trimmed copy. */
 export const normalizeTitle = (value: string): string =>
