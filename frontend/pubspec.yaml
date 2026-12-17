@@ -23,7 +23,7 @@ dependencies:
   video_player: ^2.8.2
 
   # Networking.
-  http: ^1.6.0
+  http: ^1.7.0
   dio: ^5.11.1
   json_annotation: ^4.12.0
 
