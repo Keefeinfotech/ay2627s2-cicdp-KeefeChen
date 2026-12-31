@@ -24,7 +24,7 @@ dependencies:
 
   # Networking.
   http: ^1.6.0
-  dio: ^5.11.1
+  dio: ^5.12.0
   json_annotation: ^4.12.0
 
   # Local preferences and secure storage.
